@@ -20,10 +20,9 @@
   thead tr:nth-child(3) th { top: 42px; }
   thead .col-agent { z-index: 15; }
   .month-sep { border-left: 2px solid #444 !important; }
-  .cell-slot { width: 58px; min-width: 58px; height: 28px; cursor: pointer; font-size: 10px; padding: 1px 3px; line-height: 1.15; }
+  .cell-slot { width: 58px; min-width: 58px; height: 28px; cursor: pointer; font-size: 10px; padding: 1px 4px; line-height: 1.15; }
   .cell-slot:hover { outline: 2px solid #1a73e8; z-index: 2; }
-  .merge-cont { border-left: none !important; }
-  .merge-start { border-right: none !important; font-weight: bold; }
+  .merged-cell { font-weight: bold; text-align: center !important; }
   .we { background-color: #D9D9D9 !important; width: 22px; min-width: 22px; }
   .vac { background-color: #FFF2CC; }
   .row-info td { background-color: #eef5ff; font-style: italic; }
@@ -85,7 +84,7 @@
           </select>
         </div>
       </div>
-      <div style="font-size:10px; color:#444; margin-top:4px;">Remplit et fusionne visuellement les jours ouvrés sur toute la plage (week-ends et jours fériés ignorés).</div>
+      <div style="font-size:10px; color:#444; margin-top:4px;">Remplit, fusionne et centre le texte sur les jours ouvrés de la plage (week-ends et jours fériés ignorés).</div>
     </div>
 
     <div class="btns">
@@ -105,20 +104,18 @@
 
   const moisLabels = {"2027-01":"Janvier","2027-02":"Février","2027-03":"Mars","2027-04":"Avril","2027-05":"Mai","2027-06":"Juin","2027-07":"Juillet","2027-08":"Août","2027-09":"Septembre","2027-10":"Octobre","2027-11":"Novembre","2027-12":"Décembre"};
 
-  // Plages exactes vacances scolaires Zone A (hors jours de reprise du lundi)
   const vacRanges = [
-    ["2026-12-19", "2027-01-03"], // Noël (reprise lundi 4 janv)
-    ["2027-02-13", "2027-02-28"], // Hiver Zone A (reprise lundi 1er mars)
-    ["2027-04-10", "2027-04-25"], // Printemps Zone A (reprise lundi 26 avr)
-    ["2027-05-05", "2027-05-09"], // Pont Ascension (reprise lundi 10 mai)
-    ["2027-07-03", "2027-08-31"], // Été
-    ["2027-10-16", "2027-10-31"], // Toussaint 2027
-    ["2027-12-18", "2027-12-31"]  // Noël 2027
+    ["2026-12-19", "2027-01-03"],
+    ["2027-02-13", "2027-02-28"],
+    ["2027-04-10", "2027-04-25"],
+    ["2027-05-05", "2027-05-09"],
+    ["2027-07-03", "2027-08-31"],
+    ["2027-10-16", "2027-10-31"],
+    ["2027-12-18", "2027-12-31"]
   ];
 
-  // Conversion timestamp Grist vers date locale France (évite le décalage UTC-1h)
   function tsToLocalYMD(ts) {
-    const d = new Date((ts + 43200) * 1000); // +12h pour tomber pile au milieu de la journée UTC
+    const d = new Date((ts + 43200) * 1000);
     return d.toISOString().slice(0, 10);
   }
 
@@ -202,7 +199,7 @@
     const colMap = new Map();
     planning.forEach(s => {
       const ymd = tsToLocalYMD(s.Date);
-      if (!ymd.startsWith("2027-")) return; // Affiche uniquement l'année 2027 proprement
+      if (!ymd.startsWith("2027-")) return;
       const k = `${ymd}_${s.Demi_Journee === 'Matin' ? 1 : 2}`;
       if (!colMap.has(k)) {
         const d = new Date(ymd + "T12:00:00Z");
@@ -216,6 +213,15 @@
     });
     const cols = Array.from(colMap.values()).sort((a, b) => a.key.localeCompare(b.key));
 
+    // Pré-calcul des débuts de mois pour aligner parfaitement les bordures avec colspan
+    const newMonthFlags = [];
+    const seenMonths = new Set();
+    cols.forEach(c => {
+      const isNew = !seenMonths.has(c.ym);
+      if (isNew) seenMonths.add(c.ym);
+      newMonthFlags.push(isNew);
+    });
+
     const cellIndex = {};
     planning.forEach(s => {
       const ymd = tsToLocalYMD(s.Date);
@@ -223,34 +229,25 @@
     });
 
     const jours = ["D", "Lundi", "Mardi", "Mercredi", "Jeudi", "Vendredi", "S"];
-    const seenMonths = new Set();
 
     let html = "<table><thead><tr><th class='col-agent' rowspan='3'>Agents / Ressources</th>";
-    cols.forEach(c => {
-      const isNewMonth = !seenMonths.has(c.ym);
-      if (isNewMonth) seenMonths.add(c.ym);
-      const idAttr = isNewMonth ? `id='m-${c.ym}'` : "";
-      const sepClass = isNewMonth ? "month-sep" : "";
+    cols.forEach((c, idx) => {
+      const idAttr = newMonthFlags[idx] ? `id='m-${c.ym}'` : "";
+      const sepClass = newMonthFlags[idx] ? "month-sep" : "";
       const moisNom = moisLabels[c.ym] || "";
       html += `<th ${idAttr} class='${c.we ? "we" : ""} ${sepClass}'>S${c.sem} (${moisNom.slice(0, 4)}.)</th>`;
     });
     html += "</tr><tr>";
 
-    const seenMonths2 = new Set();
-    cols.forEach(c => {
-      const isNewMonth = !seenMonths2.has(c.ym);
-      if (isNewMonth) seenMonths2.add(c.ym);
-      const sepClass = isNewMonth ? "month-sep" : "";
+    cols.forEach((c, idx) => {
+      const sepClass = newMonthFlags[idx] ? "month-sep" : "";
       const d = c.dateObj;
       html += `<th class='${c.we ? "we" : (c.vac ? "vac" : "")} ${sepClass}'>${c.we ? jours[d.getUTCDay()] : jours[d.getUTCDay()] + " " + d.getUTCDate()}</th>`;
     });
     html += "</tr><tr>";
 
-    const seenMonths3 = new Set();
-    cols.forEach(c => {
-      const isNewMonth = !seenMonths3.has(c.ym);
-      if (isNewMonth) seenMonths3.add(c.ym);
-      const sepClass = isNewMonth ? "month-sep" : "";
+    cols.forEach((c, idx) => {
+      const sepClass = newMonthFlags[idx] ? "month-sep" : "";
       html += `<th class='${c.we ? "we" : ""} ${sepClass}'>${c.demi === 'Matin' ? 'AM' : 'PM'}</th>`;
     });
     html += "</tr></thead><tbody>";
@@ -258,43 +255,50 @@
     agents.forEach(ag => {
       const isInfo = ag.Nom.toLowerCase().includes("observation") || ag.Nom.toLowerCase().includes("info");
       html += `<tr class='${isInfo ? "row-info" : ""}'><td class='col-agent'>${ag.Nom}</td>`;
-      const seenMonthsRow = new Set();
 
-      cols.forEach((c, idx) => {
-        const isNewMonth = !seenMonthsRow.has(c.ym);
-        if (isNewMonth) seenMonthsRow.add(c.ym);
-        const sepClass = isNewMonth ? "month-sep" : "";
+      let idx = 0;
+      while (idx < cols.length) {
+        const c = cols[idx];
+        const sepClass = newMonthFlags[idx] ? "month-sep" : "";
         const rec = cellIndex[`${ag.id}_${c.ymd}_${c.demi}`];
-        if (!rec) { html += `<td class='${sepClass}'></td>`; return; }
+
+        if (!rec) {
+          html += `<td class='${sepClass}'></td>`;
+          idx++;
+          continue;
+        }
 
         const a1 = actMap[rec.Activite_1];
         let bg = c.we ? "#D9D9D9" : (c.vac ? "#FFF2CC" : "");
         if (!c.we && a1 && a1.Code_Couleur) bg = a1.Code_Couleur;
 
         const txt = buildCellText(rec, actMap, affMap);
+        let span = 1;
 
-        // Fusion visuelle si la case précédente ou suivante du même agent a exactement le même contenu non vide
-        let mergeClass = "";
-        let displayTxt = txt;
+        // Fusionner et centrer (colspan) tant que les créneaux ouvrés suivants ont exactement le même contenu et la même couleur
         if (!c.we && txt !== "") {
-          const prevC = cols[idx - 1];
-          const nextC = cols[idx + 1];
-          const prevRec = prevC && !prevC.we ? cellIndex[`${ag.id}_${prevC.ymd}_${prevC.demi}`] : null;
-          const nextRec = nextC && !nextC.we ? cellIndex[`${ag.id}_${nextC.ymd}_${nextC.demi}`] : null;
-          const prevTxt = prevRec ? buildCellText(prevRec, actMap, affMap) : "";
-          const nextTxt = nextRec ? buildCellText(nextRec, actMap, affMap) : "";
-
-          if (prevTxt === txt) {
-            mergeClass += " merge-cont";
-            displayTxt = ""; // Affiche le texte une seule fois au début du bloc fusionné
-          }
-          if (nextTxt === txt) {
-            mergeClass += " merge-start";
+          while (idx + span < cols.length) {
+            const nextC = cols[idx + span];
+            if (nextC.we) break; // S'arrête au week-end
+            const nextRec = cellIndex[`${ag.id}_${nextC.ymd}_${nextC.demi}`];
+            if (!nextRec) break;
+            const nextTxt = buildCellText(nextRec, actMap, affMap);
+            const nextA1 = actMap[nextRec.Activite_1];
+            let nextBg = nextC.vac ? "#FFF2CC" : "";
+            if (nextA1 && nextA1.Code_Couleur) nextBg = nextA1.Code_Couleur;
+            if (nextTxt === txt && nextBg === bg) {
+              span++;
+            } else {
+              break;
+            }
           }
         }
 
-        html += `<td class='cell-slot ${c.we ? "we" : ""} ${sepClass} ${mergeClass}' style='background:${bg}' title="${txt.replace(/"/g, '&quot;')}" onclick='openModal(${rec.id})'>${displayTxt}</td>`;
-      });
+        const colspanAttr = span > 1 ? `colspan='${span}'` : "";
+        const mergedClass = span > 1 ? "merged-cell" : "";
+        html += `<td ${colspanAttr} class='cell-slot ${c.we ? "we" : ""} ${sepClass} ${mergedClass}' style='background:${bg}' title="${txt.replace(/"/g, '&quot;')}" onclick='openModal(${rec.id})'>${txt}</td>`;
+        idx += span;
+      }
       html += "</tr>";
     });
     wrap.innerHTML = html + "</tbody></table>";
@@ -334,8 +338,7 @@
       const ord = `${ymd}_${p.Demi_Journee === 'Matin' ? 1 : 2}`;
       if (ord < startOrder || ord > endOrder) return false;
       const dow = new Date(ymd + "T12:00:00Z").getUTCDay();
-      if (dow === 0 || dow === 6) return false; // Ne touche jamais aux week-ends
-      // Si c'est un autre jour férié déjà pré-rempli en Absence, on le préserve
+      if (dow === 0 || dow === 6) return false;
       if (p.id !== startRec.id && p.Commentaire_Libre && p.Commentaire_Libre.toUpperCase().includes("FÉRIÉ")) return false;
       return true;
     });
