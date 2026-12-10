@@ -1,6 +1,4 @@
-import urllib.parse
-
-html_code = """<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="fr">
 <head>
 <meta charset="UTF-8">
@@ -119,8 +117,4 @@ html_code = """<!DOCTYPE html>
   grist.onRecords(() => loadAll()); loadAll();
 </script>
 </body>
-</html>"""
-
-data_url = "data:text/html;charset=utf-8," + urllib.parse.quote(html_code)
-print("\n=== COPIEZ TOUTE LA LIGNE CI-DESSOUS ===\n")
-print(data_url)
+</html>
