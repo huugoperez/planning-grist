@@ -23,6 +23,7 @@
   .cell-slot { width: 58px; min-width: 58px; height: 28px; cursor: pointer; font-size: 10px; padding: 1px 4px; line-height: 1.15; }
   .cell-slot:hover { outline: 2px solid #1a73e8; z-index: 2; }
   .merged-cell { font-weight: bold; text-align: center !important; }
+  .ferie-block { font-weight: bold; font-size: 13px; text-align: center !important; vertical-align: middle !important; background-color: #00FFFF !important; letter-spacing: 0.5px; }
   .we { background-color: #D9D9D9 !important; width: 22px; min-width: 22px; }
   .vac { background-color: #FFF2CC; }
   .row-info td { background-color: #eef5ff; font-style: italic; }
@@ -103,6 +104,21 @@
   let agents = [], activites = [], affaires = [], planning = [], currentSlotId = null, hasAff2Col = false;
 
   const moisLabels = {"2027-01":"Janvier","2027-02":"Février","2027-03":"Mars","2027-04":"Avril","2027-05":"Mai","2027-06":"Juin","2027-07":"Juillet","2027-08":"Août","2027-09":"Septembre","2027-10":"Octobre","2027-11":"Novembre","2027-12":"Décembre"};
+
+  // Jours fériés 2027 officiels (France)
+  const joursFeries2027 = {
+    "2027-01-01": "Jour de l'An",
+    "2027-03-29": "Lundi de Pâques",
+    "2027-05-01": "Fête du Travail",
+    "2027-05-06": "Ascension",
+    "2027-05-08": "Victoire 1945",
+    "2027-05-17": "Lundi de Pentecôte",
+    "2027-07-14": "Fête Nationale",
+    "2027-08-15": "Assomption",
+    "2027-11-01": "Toussaint",
+    "2027-11-11": "Armistice 1918",
+    "2027-12-25": "Noël"
+  };
 
   const vacRanges = [
     ["2026-12-19", "2027-01-03"],
@@ -207,13 +223,14 @@
         const isWe = (dow === 0 || dow === 6);
         colMap.set(k, {
           key: k, ymd, dateTs: s.Date, dateObj: d, ym: ymd.slice(0, 7),
-          demi: s.Demi_Journee, sem: s.Semaine, we: isWe, vac: !isWe && isVacancesZoneA(ymd)
+          demi: s.Demi_Journee, sem: s.Semaine, we: isWe,
+          vac: !isWe && isVacancesZoneA(ymd),
+          ferieLabel: !isWe ? (joursFeries2027[ymd] || null) : null
         });
       }
     });
     const cols = Array.from(colMap.values()).sort((a, b) => a.key.localeCompare(b.key));
 
-    // Pré-calcul des débuts de mois pour aligner parfaitement les bordures avec colspan
     const newMonthFlags = [];
     const seenMonths = new Set();
     cols.forEach(c => {
@@ -252,7 +269,7 @@
     });
     html += "</tr></thead><tbody>";
 
-    agents.forEach(ag => {
+    agents.forEach((ag, rowIdx) => {
       const isInfo = ag.Nom.toLowerCase().includes("observation") || ag.Nom.toLowerCase().includes("info");
       html += `<tr class='${isInfo ? "row-info" : ""}'><td class='col-agent'>${ag.Nom}</td>`;
 
@@ -261,6 +278,22 @@
         const c = cols[idx];
         const sepClass = newMonthFlags[idx] ? "month-sep" : "";
         const rec = cellIndex[`${ag.id}_${c.ymd}_${c.demi}`];
+
+        // Fusion complète (Matin + Après-midi et toutes les lignes agents) pour les jours fériés
+        if (c.ferieLabel) {
+          const isMatin = (c.demi === 'Matin');
+          const hasPmNext = isMatin && (idx + 1 < cols.length) && (cols[idx + 1].ymd === c.ymd);
+          const colSpanFerie = hasPmNext ? 2 : 1;
+
+          if (rowIdx === 0) {
+            const firstRec = rec || {};
+            const customLabel = firstRec.Commentaire_Libre || c.ferieLabel;
+            const bgFerie = (actMap[firstRec.Activite_1] && actMap[firstRec.Activite_1].Code_Couleur) || "#00FFFF";
+            html += `<td colspan='${colSpanFerie}' rowspan='${agents.length}' class='ferie-block ${sepClass}' style='background:${bgFerie}' title='Jour férié : ${customLabel.replace(/"/g, '&quot;')}'>${customLabel}</td>`;
+          }
+          idx += colSpanFerie;
+          continue;
+        }
 
         if (!rec) {
           html += `<td class='${sepClass}'></td>`;
@@ -275,11 +308,10 @@
         const txt = buildCellText(rec, actMap, affMap);
         let span = 1;
 
-        // Fusionner et centrer (colspan) tant que les créneaux ouvrés suivants ont exactement le même contenu et la même couleur
         if (!c.we && txt !== "") {
           while (idx + span < cols.length) {
             const nextC = cols[idx + span];
-            if (nextC.we) break; // S'arrête au week-end
+            if (nextC.we || nextC.ferieLabel) break;
             const nextRec = cellIndex[`${ag.id}_${nextC.ymd}_${nextC.demi}`];
             if (!nextRec) break;
             const nextTxt = buildCellText(nextRec, actMap, affMap);
@@ -339,7 +371,7 @@
       if (ord < startOrder || ord > endOrder) return false;
       const dow = new Date(ymd + "T12:00:00Z").getUTCDay();
       if (dow === 0 || dow === 6) return false;
-      if (p.id !== startRec.id && p.Commentaire_Libre && p.Commentaire_Libre.toUpperCase().includes("FÉRIÉ")) return false;
+      if (joursFeries2027[ymd]) return false;
       return true;
     });
   }
