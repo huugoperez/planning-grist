@@ -3,19 +3,24 @@
 <head>
 <meta charset="UTF-8">
 <style>
-  body { font-family: Arial, sans-serif; margin: 0; font-size: 11px; background: #fff; }
-  .toolbar { padding: 8px 12px; background: #f4f6f8; border-bottom: 1px solid #ccc; display: flex; gap: 15px; align-items: center; position: sticky; top: 0; z-index: 20; }
-  .legend { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
-  .leg-item { padding: 3px 8px; border: 1px solid #999; border-radius: 3px; font-weight: bold; }
-  .grid-wrap { overflow: auto; height: calc(100vh - 45px); }
+  html, body { height: 100%; margin: 0; overflow: hidden; font-family: Arial, sans-serif; font-size: 11px; background: #fff; }
+  body { display: flex; flex-direction: column; }
+  .toolbar { padding: 6px 10px; background: #f4f6f8; border-bottom: 1px solid #ccc; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; flex-shrink: 0; }
+  .legend { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+  .leg-item { padding: 2px 7px; border: 1px solid #999; border-radius: 3px; font-weight: bold; font-size: 10px; }
+  .nav-btns { display: flex; gap: 4px; align-items: center; }
+  .nav-btns button { padding: 3px 8px; font-weight: bold; background: #fff; border: 1px solid #888; border-radius: 3px; cursor: pointer; }
+  .nav-btns button:hover { background: #e2e8f0; }
+  .grid-wrap { flex: 1; overflow: auto; width: 100%; }
   table { border-collapse: collapse; table-layout: fixed; }
   th, td { border: 1px solid #bbb; text-align: center; vertical-align: middle; overflow: hidden; text-overflow: ellipsis; }
   .col-agent { position: sticky; left: 0; z-index: 10; background: #f8f9fa; width: 155px; min-width: 155px; text-align: left; padding-left: 6px; font-weight: bold; border-right: 2px solid #666; }
-  thead th { position: sticky; top: 0; z-index: 5; background: #e9ecef; }
-  thead tr:nth-child(2) th { top: 22px; }
-  thead tr:nth-child(3) th { top: 44px; }
+  thead th { position: sticky; top: 0; z-index: 5; background: #e9ecef; height: 20px; }
+  thead tr:nth-child(2) th { top: 21px; }
+  thead tr:nth-child(3) th { top: 42px; }
   thead .col-agent { z-index: 15; }
-  .cell-slot { width: 55px; min-width: 55px; height: 28px; cursor: pointer; font-size: 10px; padding: 1px 2px; line-height: 1.1; }
+  .month-sep { border-left: 2px solid #444 !important; }
+  .cell-slot { width: 55px; min-width: 55px; height: 26px; cursor: pointer; font-size: 10px; padding: 1px 2px; line-height: 1.1; }
   .cell-slot:hover { outline: 2px solid #1a73e8; z-index: 2; }
   .we { background-color: #D9D9D9 !important; width: 22px; min-width: 22px; }
   .vac { background-color: #FFF2CC; }
@@ -33,10 +38,15 @@
 </head>
 <body>
 <div class="toolbar">
-  <strong>Mois :</strong><select id="monthFilter"></select>
+  <div class="nav-btns">
+    <strong>Aller à :</strong>
+    <select id="monthJump"></select>
+    <button onclick="scrollGrid(-500)" title="Défiler à gauche">◀</button>
+    <button onclick="scrollGrid(500)" title="Défiler à droite">▶</button>
+  </div>
   <div class="legend" id="legendBox"></div>
 </div>
-<div class="grid-wrap" id="gridContainer">Chargement du planning 2027...</div>
+<div class="grid-wrap" id="gridContainer">Chargement de l'année 2027 complète...</div>
 <div id="modal">
   <div class="modal-box">
     <h3 id="modalTitle">Éditer le créneau</h3>
@@ -53,64 +63,155 @@
 <script src="https://docs.getgrist.com/grist-plugin-api.js"></script>
 <script>
   grist.ready({ requiredAccess: 'full' });
-  let agents = [], activites = [], affaires = [], planning = [], currentSlotId = null, selectedMonth = "2027-01";
+  let agents = [], activites = [], affaires = [], planning = [], currentSlotId = null;
   const moisLabels = {"2027-01":"Janvier","2027-02":"Février","2027-03":"Mars","2027-04":"Avril","2027-05":"Mai","2027-06":"Juin","2027-07":"Juillet","2027-08":"Août","2027-09":"Septembre","2027-10":"Octobre","2027-11":"Novembre","2027-12":"Décembre"};
-  const mSel = document.getElementById("monthFilter");
-  Object.entries(moisLabels).forEach(([val, lab]) => { const opt = document.createElement("option"); opt.value = val; opt.textContent = lab + " 2027"; mSel.appendChild(opt); });
-  mSel.onchange = (e) => { selectedMonth = e.target.value; renderGrid(); };
+
+  const mJump = document.getElementById("monthJump");
+  Object.entries(moisLabels).forEach(([val, lab]) => {
+    const opt = document.createElement("option");
+    opt.value = val; opt.textContent = lab + " 2027";
+    mJump.appendChild(opt);
+  });
+  mJump.onchange = (e) => {
+    const target = document.getElementById("m-" + e.target.value);
+    if (target) {
+      const wrap = document.getElementById("gridContainer");
+      wrap.scrollTo({ left: target.offsetLeft - 155, behavior: 'smooth' });
+    }
+  };
+
+  function scrollGrid(px) { document.getElementById("gridContainer").scrollBy({ left: px, behavior: 'smooth' }); }
   function toRows(t) { const ids = t.id || []; return ids.map((id, i) => { const o = { id }; for (const k in t) if (k !== 'id') o[k] = t[k][i]; return o; }); }
+
   async function loadAll() {
-    const [ag, act, aff, pl] = await Promise.all([grist.docApi.fetchTable('Agents'), grist.docApi.fetchTable('Activites'), grist.docApi.fetchTable('Affaires'), grist.docApi.fetchTable('Planning_2027')]);
-    agents = toRows(ag).sort((a, b) => (a.Ordre || 99) - (b.Ordre || 99)); activites = toRows(act); affaires = toRows(aff); planning = toRows(pl);
+    const [ag, act, aff, pl] = await Promise.all([
+      grist.docApi.fetchTable('Agents'),
+      grist.docApi.fetchTable('Activites'),
+      grist.docApi.fetchTable('Affaires'),
+      grist.docApi.fetchTable('Planning_2027')
+    ]);
+    agents = toRows(ag).sort((a, b) => (a.Ordre || 99) - (b.Ordre || 99));
+    activites = toRows(act); affaires = toRows(aff); planning = toRows(pl);
     renderLegendAndSelects(); renderGrid();
   }
+
   function renderLegendAndSelects() {
-    const leg = document.getElementById("legendBox"); leg.innerHTML = "<span>Légende :</span><span class='leg-item vac'>Vacances Zone A</span>";
-    const fillSel = (el, items, k) => { el.innerHTML = "<option value='0'>-- Aucun --</option>"; items.forEach(it => { const o = document.createElement("option"); o.value = it.id; o.textContent = it[k]; el.appendChild(o); }); };
-    activites.forEach(a => { const sp = document.createElement("span"); sp.className = "leg-item"; sp.style.backgroundColor = a.Code_Couleur || "#eee"; sp.textContent = a.Libelle; leg.appendChild(sp); });
-    fillSel(document.getElementById("fAct1"), activites, "Libelle"); fillSel(document.getElementById("fAct2"), activites, "Libelle"); fillSel(document.getElementById("fAffaire"), affaires, "Numero");
+    const leg = document.getElementById("legendBox");
+    leg.innerHTML = "<span class='leg-item vac'>Vacances Zone A</span>";
+    const fillSel = (el, items, k) => {
+      el.innerHTML = "<option value='0'>-- Aucun --</option>";
+      items.forEach(it => { const o = document.createElement("option"); o.value = it.id; o.textContent = it[k]; el.appendChild(o); });
+    };
+    activites.forEach(a => {
+      const sp = document.createElement("span");
+      sp.className = "leg-item"; sp.style.backgroundColor = a.Code_Couleur || "#eee"; sp.textContent = a.Libelle;
+      leg.appendChild(sp);
+    });
+    fillSel(document.getElementById("fAct1"), activites, "Libelle");
+    fillSel(document.getElementById("fAct2"), activites, "Libelle");
+    fillSel(document.getElementById("fAffaire"), affaires, "Numero");
   }
+
   function renderGrid() {
-    const actMap = Object.fromEntries(activites.map(a => [a.id, a])), affMap = Object.fromEntries(affaires.map(a => [a.id, a]));
-    const slotsMois = planning.filter(p => new Date(p.Date * 1000).toISOString().slice(0, 7) === selectedMonth);
+    const wrap = document.getElementById("gridContainer");
+    const prevScroll = wrap.scrollLeft;
+    const actMap = Object.fromEntries(activites.map(a => [a.id, a]));
+    const affMap = Object.fromEntries(affaires.map(a => [a.id, a]));
+
     const colMap = new Map();
-    slotsMois.forEach(s => { const k = `${s.Date}_${s.Demi_Journee === 'Matin' ? 1 : 2}`; if (!colMap.has(k)) colMap.set(k, { dateTs: s.Date, demi: s.Demi_Journee, sem: s.Semaine, we: s.Est_Weekend, vac: s.Vacances_Clermont }); });
+    planning.forEach(s => {
+      const k = `${s.Date}_${s.Demi_Journee === 'Matin' ? 1 : 2}`;
+      if (!colMap.has(k)) {
+        const d = new Date(s.Date * 1000);
+        const ym = d.toISOString().slice(0, 7);
+        colMap.set(k, { dateTs: s.Date, dateObj: d, ym, demi: s.Demi_Journee, sem: s.Semaine, we: s.Est_Weekend, vac: s.Vacances_Clermont });
+      }
+    });
     const cols = Array.from(colMap.entries()).sort((a, b) => a[0].localeCompare(b[0])).map(e => e[1]);
-    const cellIndex = {}; slotsMois.forEach(s => { cellIndex[`${s.Agent}_${s.Date}_${s.Demi_Journee}`] = s; });
+
+    const cellIndex = {};
+    planning.forEach(s => { cellIndex[`${s.Agent}_${s.Date}_${s.Demi_Journee}`] = s; });
+
     const jours = ["D", "Lundi", "Mardi", "Mercredi", "Jeudi", "Vendredi", "S"];
+    const seenMonths = new Set();
+
     let html = "<table><thead><tr><th class='col-agent' rowspan='3'>Agents / Ressources</th>";
-    cols.forEach(c => { html += `<th class='${c.we ? "we" : ""}'>S${c.sem}</th>`; });
+    cols.forEach(c => {
+      const isNewMonth = !seenMonths.has(c.ym);
+      if (isNewMonth) seenMonths.add(c.ym);
+      const idAttr = isNewMonth ? `id='m-${c.ym}'` : "";
+      const sepClass = isNewMonth ? "month-sep" : "";
+      const moisNom = moisLabels[c.ym] || "";
+      html += `<th ${idAttr} class='${c.we ? "we" : ""} ${sepClass}'>S${c.sem} (${moisNom.slice(0, 4)}.)</th>`;
+    });
     html += "</tr><tr>";
-    cols.forEach(c => { const d = new Date(c.dateTs * 1000); html += `<th class='${c.we ? "we" : (c.vac ? "vac" : "")}'>${c.we ? jours[d.getUTCDay()] : jours[d.getUTCDay()] + " " + d.getUTCDate()}</th>`; });
+
+    const seenMonths2 = new Set();
+    cols.forEach(c => {
+      const isNewMonth = !seenMonths2.has(c.ym);
+      if (isNewMonth) seenMonths2.add(c.ym);
+      const sepClass = isNewMonth ? "month-sep" : "";
+      const d = c.dateObj;
+      html += `<th class='${c.we ? "we" : (c.vac ? "vac" : "")} ${sepClass}'>${c.we ? jours[d.getUTCDay()] : jours[d.getUTCDay()] + " " + d.getUTCDate()}</th>`;
+    });
     html += "</tr><tr>";
-    cols.forEach(c => { html += `<th class='${c.we ? "we" : ""}'>${c.demi === 'Matin' ? 'AM' : 'PM'}</th>`; });
+
+    const seenMonths3 = new Set();
+    cols.forEach(c => {
+      const isNewMonth = !seenMonths3.has(c.ym);
+      if (isNewMonth) seenMonths3.add(c.ym);
+      const sepClass = isNewMonth ? "month-sep" : "";
+      html += `<th class='${c.we ? "we" : ""} ${sepClass}'>${c.demi === 'Matin' ? 'AM' : 'PM'}</th>`;
+    });
     html += "</tr></thead><tbody>";
+
     agents.forEach(ag => {
       const isInfo = ag.Nom.toLowerCase().includes("observation") || ag.Nom.toLowerCase().includes("info");
       html += `<tr class='${isInfo ? "row-info" : ""}'><td class='col-agent'>${ag.Nom}</td>`;
+      const seenMonthsRow = new Set();
       cols.forEach(c => {
+        const isNewMonth = !seenMonthsRow.has(c.ym);
+        if (isNewMonth) seenMonthsRow.add(c.ym);
+        const sepClass = isNewMonth ? "month-sep" : "";
         const rec = cellIndex[`${ag.id}_${c.dateTs}_${c.demi}`];
-        if (!rec) { html += "<td></td>"; return; }
+        if (!rec) { html += `<td class='${sepClass}'></td>`; return; }
         const a1 = actMap[rec.Activite_1], a2 = actMap[rec.Activite_2], aff = affMap[rec.Numero_Affaire];
-        let bg = c.we ? "#D9D9D9" : (c.vac ? "#FFF2CC" : ""); if (a1 && a1.Code_Couleur) bg = a1.Code_Couleur;
-        const parts = []; if (a1) parts.push(a1.Libelle); if (a2) parts.push(a2.Libelle); if (aff) parts.push(`[${aff.Numero}]`); if (rec.Commentaire_Libre) parts.push(rec.Commentaire_Libre);
+        let bg = c.we ? "#D9D9D9" : (c.vac ? "#FFF2CC" : "");
+        if (a1 && a1.Code_Couleur) bg = a1.Code_Couleur;
+        const parts = [];
+        if (a1) parts.push(a1.Libelle);
+        if (a2) parts.push(a2.Libelle);
+        if (aff) parts.push(`[${aff.Numero}]`);
+        if (rec.Commentaire_Libre) parts.push(rec.Commentaire_Libre);
         const txt = parts.join(" - ");
-        html += `<td class='cell-slot ${c.we ? "we" : ""}' style='background:${bg}' title="${txt.replace(/"/g, '&quot;')}" onclick='openModal(${rec.id})'>${txt}</td>`;
+        html += `<td class='cell-slot ${c.we ? "we" : ""} ${sepClass}' style='background:${bg}' title="${txt.replace(/"/g, '&quot;')}" onclick='openModal(${rec.id})'>${txt}</td>`;
       });
       html += "</tr>";
     });
-    document.getElementById("gridContainer").innerHTML = html + "</tbody></table>";
+    wrap.innerHTML = html + "</tbody></table>";
+    wrap.scrollLeft = prevScroll;
   }
+
   function openModal(id) {
-    currentSlotId = id; const rec = planning.find(p => p.id === id), d = new Date(rec.Date * 1000).toLocaleDateString('fr-FR'), ag = agents.find(a => a.id === rec.Agent);
+    currentSlotId = id;
+    const rec = planning.find(p => p.id === id);
+    const d = new Date(rec.Date * 1000).toLocaleDateString('fr-FR');
+    const ag = agents.find(a => a.id === rec.Agent);
     document.getElementById("modalTitle").textContent = `${ag ? ag.Nom : ''} — ${d} (${rec.Demi_Journee})`;
-    document.getElementById("fAct1").value = rec.Activite_1 || 0; document.getElementById("fAct2").value = rec.Activite_2 || 0;
-    document.getElementById("fAffaire").value = rec.Numero_Affaire || 0; document.getElementById("fComm").value = rec.Commentaire_Libre || "";
+    document.getElementById("fAct1").value = rec.Activite_1 || 0;
+    document.getElementById("fAct2").value = rec.Activite_2 || 0;
+    document.getElementById("fAffaire").value = rec.Numero_Affaire || 0;
+    document.getElementById("fComm").value = rec.Commentaire_Libre || "";
     document.getElementById("modal").style.display = "flex";
   }
   function closeModal() { document.getElementById("modal").style.display = "none"; }
   async function saveSlot() {
-    const fields = { Activite_1: Number(document.getElementById("fAct1").value) || 0, Activite_2: Number(document.getElementById("fAct2").value) || 0, Numero_Affaire: Number(document.getElementById("fAffaire").value) || 0, Commentaire_Libre: document.getElementById("fComm").value };
+    const fields = {
+      Activite_1: Number(document.getElementById("fAct1").value) || 0,
+      Activite_2: Number(document.getElementById("fAct2").value) || 0,
+      Numero_Affaire: Number(document.getElementById("fAffaire").value) || 0,
+      Commentaire_Libre: document.getElementById("fComm").value
+    };
     await grist.docApi.applyUserActions([['UpdateRecord', 'Planning_2027', currentSlotId, fields]]);
     closeModal(); loadAll();
   }
