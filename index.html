@@ -20,6 +20,7 @@
   thead tr:nth-child(3) th { top: 42px; }
   thead .col-agent { z-index: 15; }
   .month-sep { border-left: 2px solid #444 !important; }
+  .week-sep { border-left: 1px solid #777 !important; }
   .cell-slot { width: 58px; min-width: 58px; height: 28px; cursor: pointer; font-size: 10px; padding: 1px 4px; line-height: 1.15; }
   .cell-slot:hover { outline: 2px solid #1a73e8; z-index: 2; }
   .merged-cell { font-weight: bold; text-align: center !important; }
@@ -28,7 +29,7 @@
   .vac { background-color: #FFF2CC; }
   .row-info td { background-color: #eef5ff; font-style: italic; }
   #modal { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.45); z-index: 100; align-items: center; justify-content: center; }
-  .modal-box { background: #fff; padding: 18px; border-radius: 6px; width: 410px; box-shadow: 0 4px 15px rgba(0,0,0,0.3); }
+  .modal-box { background: #fff; padding: 18px; border-radius: 6px; width: 440px; box-shadow: 0 4px 15px rgba(0,0,0,0.3); }
   .modal-box h3 { margin: 0 0 12px 0; font-size: 14px; border-bottom: 1px solid #ddd; padding-bottom: 6px; }
   .row-2col { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
   .field { margin-bottom: 10px; text-align: left; }
@@ -74,7 +75,7 @@
     <div class="range-box">
       <div class="row-2col">
         <div class="field" style="margin:0;">
-          <label>Appliquer jusqu'au (optionnel) :</label>
+          <label>Appliquer / Effacer jusqu'au :</label>
           <input type="date" id="fEndDate" min="2027-01-01" max="2027-12-31">
         </div>
         <div class="field" style="margin:0;">
@@ -85,7 +86,7 @@
           </select>
         </div>
       </div>
-      <div style="font-size:10px; color:#444; margin-top:4px;">Remplit, fusionne et centre le texte sur les jours ouvrés de la plage (week-ends et jours fériés ignorés).</div>
+      <div style="font-size:10px; color:#444; margin-top:4px;">Remplit, fusionne ou efface les jours ouvrés sur toute la plage (week-ends et jours fériés ignorés).</div>
     </div>
 
     <div class="btns">
@@ -105,7 +106,6 @@
 
   const moisLabels = {"2027-01":"Janvier","2027-02":"Février","2027-03":"Mars","2027-04":"Avril","2027-05":"Mai","2027-06":"Juin","2027-07":"Juillet","2027-08":"Août","2027-09":"Septembre","2027-10":"Octobre","2027-11":"Novembre","2027-12":"Décembre"};
 
-  // Jours fériés 2027 officiels (France)
   const joursFeries2027 = {
     "2027-01-01": "Jour de l'An",
     "2027-03-29": "Lundi de Pâques",
@@ -133,6 +133,15 @@
   function tsToLocalYMD(ts) {
     const d = new Date((ts + 43200) * 1000);
     return d.toISOString().slice(0, 10);
+  }
+
+  // Calcul exact du numéro de semaine ISO 8601 (lundi = début de semaine)
+  function getISOWeek(ymd) {
+    const d = new Date(ymd + "T12:00:00Z");
+    const dayNum = d.getUTCDay() || 7;
+    d.setUTCDate(d.getUTCDate() + 4 - dayNum);
+    const yearStart = new Date(Date.UTC(d.getUTCFullYear(), 0, 1));
+    return Math.ceil((((d - yearStart) / 86400000) + 1) / 7);
   }
 
   function isVacancesZoneA(ymd) {
@@ -172,7 +181,13 @@
     ]);
     await ensureAff2Column(pl);
     agents = toRows(ag).sort((a, b) => (a.Ordre || 99) - (b.Ordre || 99));
-    activites = toRows(act); affaires = toRows(aff); planning = toRows(pl);
+    activites = toRows(act);
+    affaires = toRows(aff).map(a => {
+      // Récupère automatiquement le nom de l'affaire quelle que soit la colonne dans Grist
+      const nomAff = a.Nom || a.Intitule || a.Libelle || a.Titre || a.Objet || a.Description || "";
+      return { ...a, _label: nomAff ? `${a.Numero} — ${nomAff}` : a.Numero, _nom: nomAff };
+    });
+    planning = toRows(pl);
     renderLegendAndSelects(); renderGrid();
   }
 
@@ -190,8 +205,8 @@
     });
     fillSel(document.getElementById("fAct1"), activites, "Libelle");
     fillSel(document.getElementById("fAct2"), activites, "Libelle");
-    fillSel(document.getElementById("fAff1"), affaires, "Numero");
-    fillSel(document.getElementById("fAff2"), affaires, "Numero");
+    fillSel(document.getElementById("fAff1"), affaires, "_label");
+    fillSel(document.getElementById("fAff2"), affaires, "_label");
   }
 
   function buildCellText(rec, actMap, affMap) {
@@ -204,6 +219,16 @@
     else if (aff2) parts.push(`[${aff2.Numero}]`);
     if (rec.Commentaire_Libre) parts.push(rec.Commentaire_Libre);
     return parts.join(" / ");
+  }
+
+  function buildCellTooltip(rec, actMap, affMap) {
+    const aff1 = affMap[rec.Numero_Affaire], aff2 = affMap[rec.Numero_Affaire_2];
+    let tip = buildCellText(rec, actMap, affMap);
+    const details = [];
+    if (aff1 && aff1._nom) details.push(`${aff1.Numero} : ${aff1._nom}`);
+    if (aff2 && aff2._nom) details.push(`${aff2.Numero} : ${aff2._nom}`);
+    if (details.length) tip += "\n" + details.join("\n");
+    return tip;
   }
 
   function renderGrid() {
@@ -223,7 +248,7 @@
         const isWe = (dow === 0 || dow === 6);
         colMap.set(k, {
           key: k, ymd, dateTs: s.Date, dateObj: d, ym: ymd.slice(0, 7),
-          demi: s.Demi_Journee, sem: s.Semaine, we: isWe,
+          demi: s.Demi_Journee, sem: getISOWeek(ymd), we: isWe,
           vac: !isWe && isVacancesZoneA(ymd),
           ferieLabel: !isWe ? (joursFeries2027[ymd] || null) : null
         });
@@ -247,22 +272,40 @@
 
     const jours = ["D", "Lundi", "Mardi", "Mercredi", "Jeudi", "Vendredi", "S"];
 
+    // LIGNE 1 EN-TÊTE : Semaines regroupées (S1 (Janv.), S2 (Janv.)...)
     let html = "<table><thead><tr><th class='col-agent' rowspan='3'>Agents / Ressources</th>";
-    cols.forEach((c, idx) => {
-      const idAttr = newMonthFlags[idx] ? `id='m-${c.ym}'` : "";
-      const sepClass = newMonthFlags[idx] ? "month-sep" : "";
+    let wIdx = 0;
+    while (wIdx < cols.length) {
+      const c = cols[wIdx];
+      let wSpan = 1;
+      while (wIdx + wSpan < cols.length && cols[wIdx + wSpan].sem === c.sem && cols[wIdx + wSpan].ym === c.ym) {
+        wSpan++;
+      }
+      const idAttr = newMonthFlags[wIdx] ? `id='m-${c.ym}'` : "";
+      const sepClass = newMonthFlags[wIdx] ? "month-sep" : "week-sep";
       const moisNom = moisLabels[c.ym] || "";
-      html += `<th ${idAttr} class='${c.we ? "we" : ""} ${sepClass}'>S${c.sem} (${moisNom.slice(0, 4)}.)</th>`;
-    });
+      html += `<th ${idAttr} colspan='${wSpan}' class='${sepClass}'>S${c.sem} (${moisNom.slice(0, 4)}.)</th>`;
+      wIdx += wSpan;
+    }
     html += "</tr><tr>";
 
-    cols.forEach((c, idx) => {
-      const sepClass = newMonthFlags[idx] ? "month-sep" : "";
+    // LIGNE 2 EN-TÊTE : Journées regroupées AM + PM (Lundi 4, Mardi 5...)
+    let dIdx = 0;
+    while (dIdx < cols.length) {
+      const c = cols[dIdx];
+      let dSpan = 1;
+      while (dIdx + dSpan < cols.length && cols[dIdx + dSpan].ymd === c.ymd) {
+        dSpan++;
+      }
+      const sepClass = newMonthFlags[dIdx] ? "month-sep" : "";
       const d = c.dateObj;
-      html += `<th class='${c.we ? "we" : (c.vac ? "vac" : "")} ${sepClass}'>${c.we ? jours[d.getUTCDay()] : jours[d.getUTCDay()] + " " + d.getUTCDate()}</th>`;
-    });
+      const dayLabel = c.we ? jours[d.getUTCDay()] : `${jours[d.getUTCDay()]} ${d.getUTCDate()}`;
+      html += `<th colspan='${dSpan}' class='${c.we ? "we" : (c.vac ? "vac" : "")} ${sepClass}'>${dayLabel}</th>`;
+      dIdx += dSpan;
+    }
     html += "</tr><tr>";
 
+    // LIGNE 3 EN-TÊTE : AM / PM
     cols.forEach((c, idx) => {
       const sepClass = newMonthFlags[idx] ? "month-sep" : "";
       html += `<th class='${c.we ? "we" : ""} ${sepClass}'>${c.demi === 'Matin' ? 'AM' : 'PM'}</th>`;
@@ -279,7 +322,6 @@
         const sepClass = newMonthFlags[idx] ? "month-sep" : "";
         const rec = cellIndex[`${ag.id}_${c.ymd}_${c.demi}`];
 
-        // Fusion complète (Matin + Après-midi et toutes les lignes agents) pour les jours fériés
         if (c.ferieLabel) {
           const isMatin = (c.demi === 'Matin');
           const hasPmNext = isMatin && (idx + 1 < cols.length) && (cols[idx + 1].ymd === c.ymd);
@@ -306,7 +348,10 @@
         if (!c.we && a1 && a1.Code_Couleur) bg = a1.Code_Couleur;
 
         const txt = buildCellText(rec, actMap, affMap);
+        const tip = buildCellTooltip(rec, actMap, affMap);
         let span = 1;
+        let endYmd = c.ymd;
+        let endDemi = c.demi === 'Matin' ? 'AM' : 'PM';
 
         if (!c.we && txt !== "") {
           while (idx + span < cols.length) {
@@ -319,6 +364,8 @@
             let nextBg = nextC.vac ? "#FFF2CC" : "";
             if (nextA1 && nextA1.Code_Couleur) nextBg = nextA1.Code_Couleur;
             if (nextTxt === txt && nextBg === bg) {
+              endYmd = nextC.ymd;
+              endDemi = nextC.demi === 'Matin' ? 'AM' : 'PM';
               span++;
             } else {
               break;
@@ -328,7 +375,8 @@
 
         const colspanAttr = span > 1 ? `colspan='${span}'` : "";
         const mergedClass = span > 1 ? "merged-cell" : "";
-        html += `<td ${colspanAttr} class='cell-slot ${c.we ? "we" : ""} ${sepClass} ${mergedClass}' style='background:${bg}' title="${txt.replace(/"/g, '&quot;')}" onclick='openModal(${rec.id})'>${txt}</td>`;
+        const clickCall = span > 1 ? `openModal(${rec.id}, '${endYmd}', '${endDemi}')` : `openModal(${rec.id})`;
+        html += `<td ${colspanAttr} class='cell-slot ${c.we ? "we" : ""} ${sepClass} ${mergedClass}' style='background:${bg}' title="${tip.replace(/"/g, '&quot;')}" onclick="${clickCall}">${txt}</td>`;
         idx += span;
       }
       html += "</tr>";
@@ -337,19 +385,21 @@
     wrap.scrollLeft = prevScroll;
   }
 
-  function openModal(id) {
+  function openModal(id, autoEndYmd = "", autoEndDemi = "PM") {
     currentSlotId = id;
     const rec = planning.find(p => p.id === id);
     const ymd = tsToLocalYMD(rec.Date);
     const ag = agents.find(a => a.id === rec.Agent);
-    document.getElementById("modalTitle").textContent = `${ag ? ag.Nom : ''} — ${ymd.split('-').reverse().join('/')} (${rec.Demi_Journee})`;
+    const startLabel = `${ymd.split('-').reverse().join('/')} (${rec.Demi_Journee === 'Matin' ? 'AM' : 'PM'})`;
+    const endLabel = autoEndYmd ? ` ➔ ${autoEndYmd.split('-').reverse().join('/')} (${autoEndDemi})` : "";
+    document.getElementById("modalTitle").textContent = `${ag ? ag.Nom : ''} — ${startLabel}${endLabel}`;
     document.getElementById("fAct1").value = rec.Activite_1 || 0;
     document.getElementById("fAff1").value = rec.Numero_Affaire || 0;
     document.getElementById("fAct2").value = rec.Activite_2 || 0;
     document.getElementById("fAff2").value = rec.Numero_Affaire_2 || 0;
     document.getElementById("fComm").value = rec.Commentaire_Libre || "";
-    document.getElementById("fEndDate").value = "";
-    document.getElementById("fEndDemi").value = "PM";
+    document.getElementById("fEndDate").value = autoEndYmd;
+    document.getElementById("fEndDemi").value = autoEndDemi;
     document.getElementById("modal").style.display = "flex";
   }
 
