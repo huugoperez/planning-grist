@@ -20,7 +20,7 @@
   thead tr:nth-child(3) th { top: 42px; }
   thead .col-agent { z-index: 15; }
   .month-sep { border-left: 2px solid #444 !important; }
-  .week-sep { border-left: 1px solid #777 !important; }
+  .week-sep { border-left: 2px solid #666 !important; }
   .cell-slot { width: 58px; min-width: 58px; height: 28px; cursor: pointer; font-size: 10px; padding: 1px 4px; line-height: 1.15; }
   .cell-slot:hover { outline: 2px solid #1a73e8; z-index: 2; }
   .merged-cell { font-weight: bold; text-align: center !important; }
@@ -135,13 +135,20 @@
     return d.toISOString().slice(0, 10);
   }
 
-  // Calcul exact du numéro de semaine ISO 8601 (lundi = début de semaine)
-  function getISOWeek(ymd) {
+  // Semaine 1 démarre exactement le lundi 4 janvier 2027 (04-10/01)
+  function getPlanningWeek(ymd) {
+    if (ymd < "2027-01-04") return 53;
     const d = new Date(ymd + "T12:00:00Z");
-    const dayNum = d.getUTCDay() || 7;
-    d.setUTCDate(d.getUTCDate() + 4 - dayNum);
-    const yearStart = new Date(Date.UTC(d.getUTCFullYear(), 0, 1));
-    return Math.ceil((((d - yearStart) / 86400000) + 1) / 7);
+    const s1Start = new Date("2027-01-04T12:00:00Z");
+    const diffDays = Math.floor((d - s1Start) / 86400000);
+    return Math.floor(diffDays / 7) + 1;
+  }
+
+  function formatWeekRange(startYmd, endYmd) {
+    const [, m1, d1] = startYmd.split("-");
+    const [, m2, d2] = endYmd.split("-");
+    if (m1 === m2) return `${d1}–${d2}/${m1}`;
+    return `${d1}/${m1}–${d2}/${m2}`;
   }
 
   function isVacancesZoneA(ymd) {
@@ -183,7 +190,6 @@
     agents = toRows(ag).sort((a, b) => (a.Ordre || 99) - (b.Ordre || 99));
     activites = toRows(act);
     affaires = toRows(aff).map(a => {
-      // Récupère automatiquement le nom de l'affaire quelle que soit la colonne dans Grist
       const nomAff = a.Nom || a.Intitule || a.Libelle || a.Titre || a.Objet || a.Description || "";
       return { ...a, _label: nomAff ? `${a.Numero} — ${nomAff}` : a.Numero, _nom: nomAff };
     });
@@ -248,7 +254,7 @@
         const isWe = (dow === 0 || dow === 6);
         colMap.set(k, {
           key: k, ymd, dateTs: s.Date, dateObj: d, ym: ymd.slice(0, 7),
-          demi: s.Demi_Journee, sem: getISOWeek(ymd), we: isWe,
+          demi: s.Demi_Journee, sem: getPlanningWeek(ymd), we: isWe,
           vac: !isWe && isVacancesZoneA(ymd),
           ferieLabel: !isWe ? (joursFeries2027[ymd] || null) : null
         });
@@ -272,24 +278,24 @@
 
     const jours = ["D", "Lundi", "Mardi", "Mercredi", "Jeudi", "Vendredi", "S"];
 
-    // LIGNE 1 EN-TÊTE : Semaines regroupées (S1 (Janv.), S2 (Janv.)...)
+    // LIGNE 1 EN-TÊTE : S1 (04–10/01), S2 (11–17/01), S3 (18–24/01), S4 (25–31/01)...
     let html = "<table><thead><tr><th class='col-agent' rowspan='3'>Agents / Ressources</th>";
     let wIdx = 0;
     while (wIdx < cols.length) {
       const c = cols[wIdx];
       let wSpan = 1;
-      while (wIdx + wSpan < cols.length && cols[wIdx + wSpan].sem === c.sem && cols[wIdx + wSpan].ym === c.ym) {
+      while (wIdx + wSpan < cols.length && cols[wIdx + wSpan].sem === c.sem) {
         wSpan++;
       }
-      const idAttr = newMonthFlags[wIdx] ? `id='m-${c.ym}'` : "";
-      const sepClass = newMonthFlags[wIdx] ? "month-sep" : "week-sep";
-      const moisNom = moisLabels[c.ym] || "";
-      html += `<th ${idAttr} colspan='${wSpan}' class='${sepClass}'>S${c.sem} (${moisNom.slice(0, 4)}.)</th>`;
+      const endCol = cols[wIdx + wSpan - 1];
+      const rangeStr = formatWeekRange(c.ymd, endCol.ymd);
+      const sepClass = wIdx > 0 ? "week-sep" : "";
+      html += `<th colspan='${wSpan}' class='${sepClass}'>S${c.sem} (${rangeStr})</th>`;
       wIdx += wSpan;
     }
     html += "</tr><tr>";
 
-    // LIGNE 2 EN-TÊTE : Journées regroupées AM + PM (Lundi 4, Mardi 5...)
+    // LIGNE 2 EN-TÊTE : Journées regroupées AM + PM (Lundi 4, Mardi 5...) + ancre de mois
     let dIdx = 0;
     while (dIdx < cols.length) {
       const c = cols[dIdx];
@@ -297,10 +303,11 @@
       while (dIdx + dSpan < cols.length && cols[dIdx + dSpan].ymd === c.ymd) {
         dSpan++;
       }
+      const idAttr = newMonthFlags[dIdx] ? `id='m-${c.ym}'` : "";
       const sepClass = newMonthFlags[dIdx] ? "month-sep" : "";
       const d = c.dateObj;
       const dayLabel = c.we ? jours[d.getUTCDay()] : `${jours[d.getUTCDay()]} ${d.getUTCDate()}`;
-      html += `<th colspan='${dSpan}' class='${c.we ? "we" : (c.vac ? "vac" : "")} ${sepClass}'>${dayLabel}</th>`;
+      html += `<th ${idAttr} colspan='${dSpan}' class='${c.we ? "we" : (c.vac ? "vac" : "")} ${sepClass}'>${dayLabel}</th>`;
       dIdx += dSpan;
     }
     html += "</tr><tr>";
