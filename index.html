@@ -20,20 +20,27 @@
   thead tr:nth-child(3) th { top: 42px; }
   thead .col-agent { z-index: 15; }
   .month-sep { border-left: 2px solid #444 !important; }
-  .cell-slot { width: 55px; min-width: 55px; height: 26px; cursor: pointer; font-size: 10px; padding: 1px 2px; line-height: 1.1; }
+  .cell-slot { width: 58px; min-width: 58px; height: 28px; cursor: pointer; font-size: 10px; padding: 1px 3px; line-height: 1.15; }
   .cell-slot:hover { outline: 2px solid #1a73e8; z-index: 2; }
+  .merge-cont { border-left: none !important; }
+  .merge-start { border-right: none !important; font-weight: bold; }
   .we { background-color: #D9D9D9 !important; width: 22px; min-width: 22px; }
   .vac { background-color: #FFF2CC; }
   .row-info td { background-color: #eef5ff; font-style: italic; }
   #modal { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.45); z-index: 100; align-items: center; justify-content: center; }
-  .modal-box { background: #fff; padding: 18px; border-radius: 6px; width: 360px; box-shadow: 0 4px 15px rgba(0,0,0,0.3); }
+  .modal-box { background: #fff; padding: 18px; border-radius: 6px; width: 410px; box-shadow: 0 4px 15px rgba(0,0,0,0.3); }
   .modal-box h3 { margin: 0 0 12px 0; font-size: 14px; border-bottom: 1px solid #ddd; padding-bottom: 6px; }
+  .row-2col { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
   .field { margin-bottom: 10px; text-align: left; }
-  .field label { display: block; font-weight: bold; margin-bottom: 3px; }
-  .field select, .field textarea { width: 100%; padding: 5px; box-sizing: border-box; font-size: 12px; }
-  .btns { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
-  button { padding: 6px 12px; cursor: pointer; border-radius: 4px; border: 1px solid #888; }
+  .field label { display: block; font-weight: bold; margin-bottom: 3px; font-size: 11px; }
+  .field select, .field textarea, .field input { width: 100%; padding: 5px; box-sizing: border-box; font-size: 12px; border: 1px solid #bbb; border-radius: 4px; }
+  .range-box { background: #f0f6ff; border: 1px solid #bcd4f6; padding: 8px; border-radius: 4px; margin-bottom: 10px; }
+  .btns { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: 14px; }
+  .btns-right { display: flex; gap: 8px; }
+  button { padding: 6px 12px; cursor: pointer; border-radius: 4px; border: 1px solid #888; font-size: 12px; }
   .btn-save { background: #1a73e8; color: #fff; border-color: #1a73e8; font-weight: bold; }
+  .btn-clear { background: #fee2e2; color: #b91c1c; border-color: #f87171; font-weight: bold; }
+  .btn-clear:hover { background: #fecaca; }
 </style>
 </head>
 <body>
@@ -47,24 +54,77 @@
   <div class="legend" id="legendBox"></div>
 </div>
 <div class="grid-wrap" id="gridContainer">Chargement de l'année 2027 complète...</div>
+
 <div id="modal">
   <div class="modal-box">
     <h3 id="modalTitle">Éditer le créneau</h3>
-    <div class="field"><label>Activité 1 :</label><select id="fAct1"></select></div>
-    <div class="field"><label>Activité 2 (cumul) :</label><select id="fAct2"></select></div>
-    <div class="field"><label>N° d'affaire (27-CE-xxxx) :</label><select id="fAffaire"></select></div>
+
+    <div class="row-2col">
+      <div class="field"><label>Activité 1 :</label><select id="fAct1"></select></div>
+      <div class="field"><label>N° d'affaire 1 :</label><select id="fAff1"></select></div>
+    </div>
+
+    <div class="row-2col">
+      <div class="field"><label>Activité 2 (cumul) :</label><select id="fAct2"></select></div>
+      <div class="field"><label>N° d'affaire 2 :</label><select id="fAff2"></select></div>
+    </div>
+
     <div class="field"><label>Commentaire libre / Détail mission :</label><textarea id="fComm" rows="2"></textarea></div>
+
+    <div class="range-box">
+      <div class="row-2col">
+        <div class="field" style="margin:0;">
+          <label>Appliquer jusqu'au (optionnel) :</label>
+          <input type="date" id="fEndDate" min="2027-01-01" max="2027-12-31">
+        </div>
+        <div class="field" style="margin:0;">
+          <label>Demi-journée de fin :</label>
+          <select id="fEndDemi">
+            <option value="AM">Matin (AM)</option>
+            <option value="PM" selected>Après-midi (PM)</option>
+          </select>
+        </div>
+      </div>
+      <div style="font-size:10px; color:#444; margin-top:4px;">Remplit et fusionne visuellement les jours ouvrés sur toute la plage (week-ends et jours fériés ignorés).</div>
+    </div>
+
     <div class="btns">
-      <button onclick="closeModal()">Annuler</button>
-      <button class="btn-save" onclick="saveSlot()">Enregistrer</button>
+      <button type="button" class="btn-clear" onclick="clearSlot()">🗑 Tout effacer</button>
+      <div class="btns-right">
+        <button type="button" onclick="closeModal()">Annuler</button>
+        <button type="button" class="btn-save" onclick="saveSlot()">Enregistrer</button>
+      </div>
     </div>
   </div>
 </div>
+
 <script src="https://docs.getgrist.com/grist-plugin-api.js"></script>
 <script>
   grist.ready({ requiredAccess: 'full' });
-  let agents = [], activites = [], affaires = [], planning = [], currentSlotId = null;
+  let agents = [], activites = [], affaires = [], planning = [], currentSlotId = null, hasAff2Col = false;
+
   const moisLabels = {"2027-01":"Janvier","2027-02":"Février","2027-03":"Mars","2027-04":"Avril","2027-05":"Mai","2027-06":"Juin","2027-07":"Juillet","2027-08":"Août","2027-09":"Septembre","2027-10":"Octobre","2027-11":"Novembre","2027-12":"Décembre"};
+
+  // Plages exactes vacances scolaires Zone A (hors jours de reprise du lundi)
+  const vacRanges = [
+    ["2026-12-19", "2027-01-03"], // Noël (reprise lundi 4 janv)
+    ["2027-02-13", "2027-02-28"], // Hiver Zone A (reprise lundi 1er mars)
+    ["2027-04-10", "2027-04-25"], // Printemps Zone A (reprise lundi 26 avr)
+    ["2027-05-05", "2027-05-09"], // Pont Ascension (reprise lundi 10 mai)
+    ["2027-07-03", "2027-08-31"], // Été
+    ["2027-10-16", "2027-10-31"], // Toussaint 2027
+    ["2027-12-18", "2027-12-31"]  // Noël 2027
+  ];
+
+  // Conversion timestamp Grist vers date locale France (évite le décalage UTC-1h)
+  function tsToLocalYMD(ts) {
+    const d = new Date((ts + 43200) * 1000); // +12h pour tomber pile au milieu de la journée UTC
+    return d.toISOString().slice(0, 10);
+  }
+
+  function isVacancesZoneA(ymd) {
+    return vacRanges.some(([start, end]) => ymd >= start && ymd <= end);
+  }
 
   const mJump = document.getElementById("monthJump");
   Object.entries(moisLabels).forEach(([val, lab]) => {
@@ -75,13 +135,20 @@
   mJump.onchange = (e) => {
     const target = document.getElementById("m-" + e.target.value);
     if (target) {
-      const wrap = document.getElementById("gridContainer");
-      wrap.scrollTo({ left: target.offsetLeft - 155, behavior: 'smooth' });
+      document.getElementById("gridContainer").scrollTo({ left: target.offsetLeft - 155, behavior: 'smooth' });
     }
   };
 
   function scrollGrid(px) { document.getElementById("gridContainer").scrollBy({ left: px, behavior: 'smooth' }); }
   function toRows(t) { const ids = t.id || []; return ids.map((id, i) => { const o = { id }; for (const k in t) if (k !== 'id') o[k] = t[k][i]; return o; }); }
+
+  async function ensureAff2Column(plTable) {
+    if ('Numero_Affaire_2' in plTable) { hasAff2Col = true; return; }
+    try {
+      await grist.docApi.applyUserActions([['AddColumn', 'Planning_2027', 'Numero_Affaire_2', { type: 'Ref:Affaires', label: "N° d'affaire 2" }]]);
+      hasAff2Col = true;
+    } catch (e) { console.warn("Colonne Numero_Affaire_2 non créée automatiquement :", e); }
+  }
 
   async function loadAll() {
     const [ag, act, aff, pl] = await Promise.all([
@@ -90,6 +157,7 @@
       grist.docApi.fetchTable('Affaires'),
       grist.docApi.fetchTable('Planning_2027')
     ]);
+    await ensureAff2Column(pl);
     agents = toRows(ag).sort((a, b) => (a.Ordre || 99) - (b.Ordre || 99));
     activites = toRows(act); affaires = toRows(aff); planning = toRows(pl);
     renderLegendAndSelects(); renderGrid();
@@ -109,7 +177,20 @@
     });
     fillSel(document.getElementById("fAct1"), activites, "Libelle");
     fillSel(document.getElementById("fAct2"), activites, "Libelle");
-    fillSel(document.getElementById("fAffaire"), affaires, "Numero");
+    fillSel(document.getElementById("fAff1"), affaires, "Numero");
+    fillSel(document.getElementById("fAff2"), affaires, "Numero");
+  }
+
+  function buildCellText(rec, actMap, affMap) {
+    const a1 = actMap[rec.Activite_1], a2 = actMap[rec.Activite_2];
+    const aff1 = affMap[rec.Numero_Affaire], aff2 = affMap[rec.Numero_Affaire_2];
+    const parts = [];
+    if (a1) parts.push(aff1 ? `${a1.Libelle} [${aff1.Numero}]` : a1.Libelle);
+    else if (aff1) parts.push(`[${aff1.Numero}]`);
+    if (a2) parts.push(aff2 ? `${a2.Libelle} [${aff2.Numero}]` : a2.Libelle);
+    else if (aff2) parts.push(`[${aff2.Numero}]`);
+    if (rec.Commentaire_Libre) parts.push(rec.Commentaire_Libre);
+    return parts.join(" / ");
   }
 
   function renderGrid() {
@@ -120,17 +201,26 @@
 
     const colMap = new Map();
     planning.forEach(s => {
-      const k = `${s.Date}_${s.Demi_Journee === 'Matin' ? 1 : 2}`;
+      const ymd = tsToLocalYMD(s.Date);
+      if (!ymd.startsWith("2027-")) return; // Affiche uniquement l'année 2027 proprement
+      const k = `${ymd}_${s.Demi_Journee === 'Matin' ? 1 : 2}`;
       if (!colMap.has(k)) {
-        const d = new Date(s.Date * 1000);
-        const ym = d.toISOString().slice(0, 7);
-        colMap.set(k, { dateTs: s.Date, dateObj: d, ym, demi: s.Demi_Journee, sem: s.Semaine, we: s.Est_Weekend, vac: s.Vacances_Clermont });
+        const d = new Date(ymd + "T12:00:00Z");
+        const dow = d.getUTCDay();
+        const isWe = (dow === 0 || dow === 6);
+        colMap.set(k, {
+          key: k, ymd, dateTs: s.Date, dateObj: d, ym: ymd.slice(0, 7),
+          demi: s.Demi_Journee, sem: s.Semaine, we: isWe, vac: !isWe && isVacancesZoneA(ymd)
+        });
       }
     });
-    const cols = Array.from(colMap.entries()).sort((a, b) => a[0].localeCompare(b[0])).map(e => e[1]);
+    const cols = Array.from(colMap.values()).sort((a, b) => a.key.localeCompare(b.key));
 
     const cellIndex = {};
-    planning.forEach(s => { cellIndex[`${s.Agent}_${s.Date}_${s.Demi_Journee}`] = s; });
+    planning.forEach(s => {
+      const ymd = tsToLocalYMD(s.Date);
+      cellIndex[`${s.Agent}_${ymd}_${s.Demi_Journee}`] = s;
+    });
 
     const jours = ["D", "Lundi", "Mardi", "Mercredi", "Jeudi", "Vendredi", "S"];
     const seenMonths = new Set();
@@ -169,22 +259,41 @@
       const isInfo = ag.Nom.toLowerCase().includes("observation") || ag.Nom.toLowerCase().includes("info");
       html += `<tr class='${isInfo ? "row-info" : ""}'><td class='col-agent'>${ag.Nom}</td>`;
       const seenMonthsRow = new Set();
-      cols.forEach(c => {
+
+      cols.forEach((c, idx) => {
         const isNewMonth = !seenMonthsRow.has(c.ym);
         if (isNewMonth) seenMonthsRow.add(c.ym);
         const sepClass = isNewMonth ? "month-sep" : "";
-        const rec = cellIndex[`${ag.id}_${c.dateTs}_${c.demi}`];
+        const rec = cellIndex[`${ag.id}_${c.ymd}_${c.demi}`];
         if (!rec) { html += `<td class='${sepClass}'></td>`; return; }
-        const a1 = actMap[rec.Activite_1], a2 = actMap[rec.Activite_2], aff = affMap[rec.Numero_Affaire];
+
+        const a1 = actMap[rec.Activite_1];
         let bg = c.we ? "#D9D9D9" : (c.vac ? "#FFF2CC" : "");
-        if (a1 && a1.Code_Couleur) bg = a1.Code_Couleur;
-        const parts = [];
-        if (a1) parts.push(a1.Libelle);
-        if (a2) parts.push(a2.Libelle);
-        if (aff) parts.push(`[${aff.Numero}]`);
-        if (rec.Commentaire_Libre) parts.push(rec.Commentaire_Libre);
-        const txt = parts.join(" - ");
-        html += `<td class='cell-slot ${c.we ? "we" : ""} ${sepClass}' style='background:${bg}' title="${txt.replace(/"/g, '&quot;')}" onclick='openModal(${rec.id})'>${txt}</td>`;
+        if (!c.we && a1 && a1.Code_Couleur) bg = a1.Code_Couleur;
+
+        const txt = buildCellText(rec, actMap, affMap);
+
+        // Fusion visuelle si la case précédente ou suivante du même agent a exactement le même contenu non vide
+        let mergeClass = "";
+        let displayTxt = txt;
+        if (!c.we && txt !== "") {
+          const prevC = cols[idx - 1];
+          const nextC = cols[idx + 1];
+          const prevRec = prevC && !prevC.we ? cellIndex[`${ag.id}_${prevC.ymd}_${prevC.demi}`] : null;
+          const nextRec = nextC && !nextC.we ? cellIndex[`${ag.id}_${nextC.ymd}_${nextC.demi}`] : null;
+          const prevTxt = prevRec ? buildCellText(prevRec, actMap, affMap) : "";
+          const nextTxt = nextRec ? buildCellText(nextRec, actMap, affMap) : "";
+
+          if (prevTxt === txt) {
+            mergeClass += " merge-cont";
+            displayTxt = ""; // Affiche le texte une seule fois au début du bloc fusionné
+          }
+          if (nextTxt === txt) {
+            mergeClass += " merge-start";
+          }
+        }
+
+        html += `<td class='cell-slot ${c.we ? "we" : ""} ${sepClass} ${mergeClass}' style='background:${bg}' title="${txt.replace(/"/g, '&quot;')}" onclick='openModal(${rec.id})'>${displayTxt}</td>`;
       });
       html += "</tr>";
     });
@@ -195,26 +304,70 @@
   function openModal(id) {
     currentSlotId = id;
     const rec = planning.find(p => p.id === id);
-    const d = new Date(rec.Date * 1000).toLocaleDateString('fr-FR');
+    const ymd = tsToLocalYMD(rec.Date);
     const ag = agents.find(a => a.id === rec.Agent);
-    document.getElementById("modalTitle").textContent = `${ag ? ag.Nom : ''} — ${d} (${rec.Demi_Journee})`;
+    document.getElementById("modalTitle").textContent = `${ag ? ag.Nom : ''} — ${ymd.split('-').reverse().join('/')} (${rec.Demi_Journee})`;
     document.getElementById("fAct1").value = rec.Activite_1 || 0;
+    document.getElementById("fAff1").value = rec.Numero_Affaire || 0;
     document.getElementById("fAct2").value = rec.Activite_2 || 0;
-    document.getElementById("fAffaire").value = rec.Numero_Affaire || 0;
+    document.getElementById("fAff2").value = rec.Numero_Affaire_2 || 0;
     document.getElementById("fComm").value = rec.Commentaire_Libre || "";
+    document.getElementById("fEndDate").value = "";
+    document.getElementById("fEndDemi").value = "PM";
     document.getElementById("modal").style.display = "flex";
   }
+
   function closeModal() { document.getElementById("modal").style.display = "none"; }
+
+  function getTargetRecords(startRec) {
+    const endDate = document.getElementById("fEndDate").value;
+    const startYmd = tsToLocalYMD(startRec.Date);
+    if (!endDate || endDate < startYmd) return [startRec];
+
+    const endDemi = document.getElementById("fEndDemi").value;
+    const startOrder = `${startYmd}_${startRec.Demi_Journee === 'Matin' ? 1 : 2}`;
+    const endOrder = `${endDate}_${endDemi === 'AM' ? 1 : 2}`;
+
+    return planning.filter(p => {
+      if (p.Agent !== startRec.Agent) return false;
+      const ymd = tsToLocalYMD(p.Date);
+      const ord = `${ymd}_${p.Demi_Journee === 'Matin' ? 1 : 2}`;
+      if (ord < startOrder || ord > endOrder) return false;
+      const dow = new Date(ymd + "T12:00:00Z").getUTCDay();
+      if (dow === 0 || dow === 6) return false; // Ne touche jamais aux week-ends
+      // Si c'est un autre jour férié déjà pré-rempli en Absence, on le préserve
+      if (p.id !== startRec.id && p.Commentaire_Libre && p.Commentaire_Libre.toUpperCase().includes("FÉRIÉ")) return false;
+      return true;
+    });
+  }
+
   async function saveSlot() {
+    const startRec = planning.find(p => p.id === currentSlotId);
+    const targets = getTargetRecords(startRec);
     const fields = {
       Activite_1: Number(document.getElementById("fAct1").value) || 0,
+      Numero_Affaire: Number(document.getElementById("fAff1").value) || 0,
       Activite_2: Number(document.getElementById("fAct2").value) || 0,
-      Numero_Affaire: Number(document.getElementById("fAffaire").value) || 0,
       Commentaire_Libre: document.getElementById("fComm").value
     };
-    await grist.docApi.applyUserActions([['UpdateRecord', 'Planning_2027', currentSlotId, fields]]);
+    if (hasAff2Col) fields.Numero_Affaire_2 = Number(document.getElementById("fAff2").value) || 0;
+
+    const actions = targets.map(t => ['UpdateRecord', 'Planning_2027', t.id, fields]);
+    await grist.docApi.applyUserActions(actions);
     closeModal(); loadAll();
   }
+
+  async function clearSlot() {
+    const startRec = planning.find(p => p.id === currentSlotId);
+    const targets = getTargetRecords(startRec);
+    const emptyFields = { Activite_1: 0, Numero_Affaire: 0, Activite_2: 0, Commentaire_Libre: "" };
+    if (hasAff2Col) emptyFields.Numero_Affaire_2 = 0;
+
+    const actions = targets.map(t => ['UpdateRecord', 'Planning_2027', t.id, emptyFields]);
+    await grist.docApi.applyUserActions(actions);
+    closeModal(); loadAll();
+  }
+
   grist.onRecords(() => loadAll()); loadAll();
 </script>
 </body>
