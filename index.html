@@ -33,14 +33,14 @@
   .vac { background-color: #FFF2CC; }
   .row-info td { background-color: #eef5ff; font-style: italic; }
   #modal { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.45); z-index: 100; align-items: center; justify-content: center; }
-  .modal-box { background: #fff; padding: 18px; border-radius: 6px; width: 580px; max-width: 95vw; box-shadow: 0 4px 15px rgba(0,0,0,0.3); }
+  .modal-box { background: #fff; padding: 18px; border-radius: 6px; width: 760px; max-width: 96vw; box-shadow: 0 4px 15px rgba(0,0,0,0.3); }
   .modal-box h3 { margin: 0 0 12px 0; font-size: 14px; border-bottom: 1px solid #ddd; padding-bottom: 6px; }
   .row-2col { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-  .row-3col { display: grid; grid-template-columns: 1fr 1.1fr 1.1fr; gap: 8px; }
+  .row-4col { display: grid; grid-template-columns: 0.95fr 1fr 1fr 1.1fr; gap: 8px; }
   .field { margin-bottom: 10px; text-align: left; }
   .field label { display: block; font-weight: bold; margin-bottom: 3px; font-size: 11px; }
   .field select, .field textarea, .field input { width: 100%; padding: 5px; box-sizing: border-box; font-size: 12px; border: 1px solid #bbb; border-radius: 4px; }
-  .range-box { background: #f0f6ff; border: 1px solid #bcd4f6; padding: 8px; border-radius: 4px; margin-bottom: 10px; }
+  .range-box { background: #f0f6ff; border: 1px solid #bcd4f6; padding: 8px; border-radius: 4px; margin-bottom: 10px; margin-top: 4px; }
   .btns { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: 14px; }
   .btns-right { display: flex; gap: 8px; }
   button { padding: 6px 12px; cursor: pointer; border-radius: 4px; border: 1px solid #888; font-size: 12px; }
@@ -65,19 +65,27 @@
   <div class="modal-box">
     <h3 id="modalTitle">Éditer le créneau</h3>
 
-    <div class="row-3col">
+    <div class="row-4col">
       <div class="field"><label>Activité 1 (haut) :</label><select id="fAct1"></select></div>
       <div class="field"><label>N° d'affaire 1 :</label><select id="fAff1"></select></div>
       <div class="field"><label>Activité Hors projet 1 :</label><select id="fHp1"></select></div>
+      <div class="field">
+        <label>Observations 1 :</label>
+        <input type="text" id="fObs1" list="obsList" placeholder="Choisir ou saisir...">
+      </div>
     </div>
 
-    <div class="row-3col">
+    <div class="row-4col">
       <div class="field"><label>Activité 2 (bas - cumul) :</label><select id="fAct2"></select></div>
       <div class="field"><label>N° d'affaire 2 :</label><select id="fAff2"></select></div>
       <div class="field"><label>Activité Hors projet 2 :</label><select id="fHp2"></select></div>
+      <div class="field">
+        <label>Observations 2 :</label>
+        <input type="text" id="fObs2" list="obsList" placeholder="Choisir ou saisir...">
+      </div>
     </div>
 
-    <div class="field"><label>Commentaire libre / Détail mission :</label><textarea id="fComm" rows="2"></textarea></div>
+    <datalist id="obsList"></datalist>
 
     <div class="range-box">
       <div class="row-2col">
@@ -109,8 +117,9 @@
 <script src="https://docs.getgrist.com/grist-plugin-api.js"></script>
 <script>
   grist.ready({ requiredAccess: 'full' });
-  let agents = [], activites = [], affaires = [], horsProjet = [], planning = [], currentSlotId = null;
-  let hasAff2Col = false, hasHp1Col = false, hasHp2Col = false, tpSynced = false;
+  let agents = [], activites = [], affaires = [], horsProjet = [], observations = [], planning = [], currentSlotId = null;
+  let obsTableId = null, obsTextCol = null;
+  let hasAff2Col = false, hasHp1Col = false, hasHp2Col = false, hasObs1Col = false, hasObs2Col = false, tpSynced = false;
 
   const moisLabels = {"2027-01":"Janvier","2027-02":"Février","2027-03":"Mars","2027-04":"Avril","2027-05":"Mai","2027-06":"Juin","2027-07":"Juillet","2027-08":"Août","2027-09":"Septembre","2027-10":"Octobre","2027-11":"Novembre","2027-12":"Décembre"};
 
@@ -170,7 +179,6 @@
     return String(str || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
   }
 
-  // Détermine le jour de temps partiel (1=Lundi, 2=Mardi, 3=Mercredi, 4=Jeudi, 5=Vendredi)
   function getAgentPartTimeDow(ag) {
     const tempsKey = Object.keys(ag).find(k => normalizeText(k).includes("temps"));
     const tempsVal = tempsKey ? String(ag[tempsKey] || "") : "";
@@ -188,8 +196,8 @@
     }
 
     const nom = normalizeText(ag.Nom);
-    if (nom.includes("cecile") || nom.includes("bergzoll")) return 3; // Mercredi
-    if (nom.includes("bruno") || nom.includes("boulet")) return 5;    // Vendredi
+    if (nom.includes("cecile") || nom.includes("bergzoll")) return 3;
+    if (nom.includes("bruno") || nom.includes("boulet")) return 5;
     return null;
   }
 
@@ -220,10 +228,18 @@
     if ('Hors_Projet_2' in plTable) hasHp2Col = true;
     else if (hpTableId) actions.push(['AddColumn', 'Planning_2027', 'Hors_Projet_2', { type: `Ref:${hpTableId}`, label: "Activité Hors projet 2" }]);
 
+    if ('Observations_1' in plTable) hasObs1Col = true;
+    else actions.push(['AddColumn', 'Planning_2027', 'Observations_1', { type: 'Text', label: "Observations 1" }]);
+
+    if ('Observations_2' in plTable) hasObs2Col = true;
+    else actions.push(['AddColumn', 'Planning_2027', 'Observations_2', { type: 'Text', label: "Observations 2" }]);
+
     if (actions.length) {
       try {
         await grist.docApi.applyUserActions(actions);
         hasAff2Col = true;
+        hasObs1Col = true;
+        hasObs2Col = true;
         if (hpTableId) { hasHp1Col = true; hasHp2Col = true; }
       } catch (e) { console.warn("Création colonnes supplémentaires :", e); }
     }
@@ -252,8 +268,7 @@
       const dow = new Date(ymd + "T12:00:00Z").getUTCDay();
       if (dow !== targetDow) return;
 
-      // Remplit automatiquement Absence + TP sur toutes les cases encore vides du jour de temps partiel
-      if (!p.Activite_1 && !p.Activite_2 && !p.Numero_Affaire && !p.Commentaire_Libre) {
+      if (!p.Activite_1 && !p.Activite_2 && !p.Numero_Affaire && !p.Commentaire_Libre && !p.Observations_1) {
         actions.push(['UpdateRecord', 'Planning_2027', p.id, {
           Activite_1: absAct.id,
           Commentaire_Libre: "TP"
@@ -268,8 +283,7 @@
     return false;
   }
 
-  async function fetchHorsProjetTable() {
-    const candidates = ['Hors_projet', 'Hors_Projet', 'HORS_PROJET', 'Hors projet'];
+  async function fetchFirstTable(candidates) {
     for (const name of candidates) {
       try {
         const tbl = await grist.docApi.fetchTable(name);
@@ -280,12 +294,13 @@
   }
 
   async function loadAll() {
-    const [ag, act, aff, pl, hpRes] = await Promise.all([
+    const [ag, act, aff, pl, hpRes, obsRes] = await Promise.all([
       grist.docApi.fetchTable('Agents'),
       grist.docApi.fetchTable('Activites'),
       grist.docApi.fetchTable('Affaires'),
       grist.docApi.fetchTable('Planning_2027'),
-      fetchHorsProjetTable()
+      fetchFirstTable(['Hors_projet', 'Hors_Projet', 'HORS_PROJET', 'Hors projet']),
+      fetchFirstTable(['Observations', 'OBSERVATIONS', 'Commentaires'])
     ]);
     await ensureExtraColumns(pl, hpRes.tableId);
     agents = toRows(ag).sort((a, b) => (a.Ordre || 99) - (b.Ordre || 99));
@@ -308,9 +323,19 @@
       horsProjet = [];
     }
 
+    obsTableId = obsRes.tableId;
+    if (obsRes.data) {
+      const colKeys = Object.keys(obsRes.data).filter(k => k !== 'id' && k !== 'manualSort');
+      obsTextCol = colKeys.find(k => normalizeText(k).includes('observ') || normalizeText(k).includes('comment')) || colKeys[0];
+      observations = toRows(obsRes.data)
+        .map(r => ({ ...r, _label: String(r[obsTextCol] || "").trim() }))
+        .filter(r => r._label !== "");
+    } else {
+      observations = [];
+    }
+
     planning = toRows(pl);
 
-    // Synchronise les mercredis (Cécile) et vendredis (Bruno) à 80% en Absence : TP
     const updated = await syncPartTimeRecords();
     if (updated) {
       const freshPl = await grist.docApi.fetchTable('Planning_2027');
@@ -338,43 +363,64 @@
     fillSel(document.getElementById("fAff2"), affaires, "_label");
     fillSel(document.getElementById("fHp1"), horsProjet, "_label");
     fillSel(document.getElementById("fHp2"), horsProjet, "_label");
+
+    const obsList = document.getElementById("obsList");
+    obsList.innerHTML = "";
+    const uniqueObs = Array.from(new Set(observations.map(o => o._label)));
+    uniqueObs.forEach(txt => {
+      const opt = document.createElement("option");
+      opt.value = txt;
+      obsList.appendChild(opt);
+    });
   }
 
-  function formatSlotLine(act, aff, hp) {
+  function getObs1Text(rec) {
+    return String(rec.Observations_1 || rec.Commentaire_Libre || "").trim();
+  }
+
+  function getObs2Text(rec) {
+    return String(rec.Observations_2 || "").trim();
+  }
+
+  function formatSlotLine(act, aff, hp, obsTxt) {
     const tags = [];
     if (aff) tags.push(aff.Numero);
     if (hp) tags.push(hp._label);
     const suffix = tags.length ? `[${tags.join(" | ")}]` : "";
-    if (act) return suffix ? `${act.Libelle} ${suffix}` : act.Libelle;
-    return suffix;
+    let base = "";
+    if (act) base = suffix ? `${act.Libelle} ${suffix}` : act.Libelle;
+    else base = suffix;
+
+    if (obsTxt) {
+      if (!base) return obsTxt;
+      if (obsTxt === "TP") return `${base} : TP`;
+      return `${base} — ${obsTxt}`;
+    }
+    return base;
   }
 
   function getCellDisplayData(rec, actMap, affMap, hpMap, defaultBg) {
     const a1 = actMap[rec.Activite_1], a2 = actMap[rec.Activite_2];
     const aff1 = affMap[rec.Numero_Affaire], aff2 = affMap[rec.Numero_Affaire_2];
     const hp1 = hpMap[rec.Hors_Projet_1], hp2 = hpMap[rec.Hors_Projet_2];
+    const obs1 = getObs1Text(rec);
+    const obs2 = getObs2Text(rec);
 
-    const line1 = formatSlotLine(a1, aff1, hp1);
-    const line2 = formatSlotLine(a2, aff2, hp2);
+    const line1 = formatSlotLine(a1, aff1, hp1, obs1);
+    const line2 = formatSlotLine(a2, aff2, hp2, obs2);
 
     const hasTwoLines = (line1 !== "" && line2 !== "");
     const bg1 = (a1 && a1.Code_Couleur) ? a1.Code_Couleur : defaultBg;
     const bg2 = (a2 && a2.Code_Couleur) ? a2.Code_Couleur : bg1;
 
     if (hasTwoLines) {
-      const line2WithComm = rec.Commentaire_Libre ? `${line2} (${rec.Commentaire_Libre})` : line2;
-      const html = `<div class='split-box'><div class='split-half split-top' style='background:${bg1}'>${escapeHtml(line1)}</div><div class='split-half' style='background:${bg2}'>${escapeHtml(line2WithComm)}</div></div>`;
-      const sig = `SPLIT|${line1}|${bg1}|${line2WithComm}|${bg2}`;
-      const plain = `${line1}\n${line2WithComm}`;
+      const html = `<div class='split-box'><div class='split-half split-top' style='background:${bg1}'>${escapeHtml(line1)}</div><div class='split-half' style='background:${bg2}'>${escapeHtml(line2)}</div></div>`;
+      const sig = `SPLIT|${line1}|${bg1}|${line2}|${bg2}`;
+      const plain = `${line1}\n${line2}`;
       return { html, sig, plain, bg: bg1, isSplit: true };
     }
 
-    const parts = [];
-    if (line1) parts.push(line1);
-    if (line2) parts.push(line2);
-    if (rec.Commentaire_Libre) parts.push(rec.Commentaire_Libre);
-    const sep = (parts.length === 2 && rec.Commentaire_Libre === "TP") ? " : " : " / ";
-    const plain = parts.join(sep);
+    const plain = line1 || line2 || "";
     const singleBg = (a1 && a1.Code_Couleur) || (a2 && a2.Code_Couleur) || defaultBg;
     return { html: escapeHtml(plain), sig: `SINGLE|${plain}|${singleBg}`, plain, bg: singleBg, isSplit: false };
   }
@@ -382,12 +428,15 @@
   function buildCellTooltip(rec, plainText, affMap, hpMap) {
     const aff1 = affMap[rec.Numero_Affaire], aff2 = affMap[rec.Numero_Affaire_2];
     const hp1 = hpMap[rec.Hors_Projet_1], hp2 = hpMap[rec.Hors_Projet_2];
+    const obs1 = getObs1Text(rec), obs2 = getObs2Text(rec);
     let tip = plainText;
     const details = [];
     if (aff1 && aff1._nom) details.push(`${aff1.Numero} : ${aff1._nom}`);
     if (hp1) details.push(`Hors projet 1 : ${hp1._label}`);
+    if (obs1) details.push(`Observations 1 : ${obs1}`);
     if (aff2 && aff2._nom) details.push(`${aff2.Numero} : ${aff2._nom}`);
     if (hp2) details.push(`Hors projet 2 : ${hp2._label}`);
+    if (obs2) details.push(`Observations 2 : ${obs2}`);
     if (details.length) tip += "\n" + details.join("\n");
     return tip;
   }
@@ -555,10 +604,11 @@
     document.getElementById("fAct1").value = rec.Activite_1 || 0;
     document.getElementById("fAff1").value = rec.Numero_Affaire || 0;
     document.getElementById("fHp1").value = rec.Hors_Projet_1 || 0;
+    document.getElementById("fObs1").value = getObs1Text(rec);
     document.getElementById("fAct2").value = rec.Activite_2 || 0;
     document.getElementById("fAff2").value = rec.Numero_Affaire_2 || 0;
     document.getElementById("fHp2").value = rec.Hors_Projet_2 || 0;
-    document.getElementById("fComm").value = rec.Commentaire_Libre || "";
+    document.getElementById("fObs2").value = getObs2Text(rec);
     document.getElementById("fEndDate").value = autoEndYmd;
     document.getElementById("fEndDemi").value = autoEndDemi;
     document.getElementById("modal").style.display = "flex";
@@ -585,8 +635,8 @@
       const dow = new Date(ymd + "T12:00:00Z").getUTCDay();
       if (dow === 0 || dow === 6) return false;
       if (joursFeries2027[ymd]) return false;
-      // Ne modifie pas le jour de temps partiel lors d'une saisie sur plage (sauf si l'utilisateur a cliqué directement dessus)
-      if (tpDow && dow === tpDow && ymd !== startYmd && p.Commentaire_Libre === "TP") return false;
+      const currentObs = getObs1Text(p);
+      if (tpDow && dow === tpDow && ymd !== startYmd && currentObs === "TP") return false;
       return true;
     });
   }
@@ -594,17 +644,34 @@
   async function saveSlot() {
     const startRec = planning.find(p => p.id === currentSlotId);
     const targets = getTargetRecords(startRec);
+    const obs1Val = document.getElementById("fObs1").value.trim();
+    const obs2Val = document.getElementById("fObs2").value.trim();
+
     const fields = {
       Activite_1: Number(document.getElementById("fAct1").value) || 0,
       Numero_Affaire: Number(document.getElementById("fAff1").value) || 0,
       Activite_2: Number(document.getElementById("fAct2").value) || 0,
-      Commentaire_Libre: document.getElementById("fComm").value
+      Commentaire_Libre: obs1Val
     };
     if (hasAff2Col) fields.Numero_Affaire_2 = Number(document.getElementById("fAff2").value) || 0;
     if (hasHp1Col) fields.Hors_Projet_1 = Number(document.getElementById("fHp1").value) || 0;
     if (hasHp2Col) fields.Hors_Projet_2 = Number(document.getElementById("fHp2").value) || 0;
+    if (hasObs1Col) fields.Observations_1 = obs1Val;
+    if (hasObs2Col) fields.Observations_2 = obs2Val;
 
     const actions = targets.map(t => ['UpdateRecord', 'Planning_2027', t.id, fields]);
+
+    // Ajoute automatiquement les nouvelles observations saisies dans la table Observations
+    if (obsTableId && obsTextCol) {
+      const existingSet = new Set(observations.map(o => o._label.toLowerCase()));
+      [obs1Val, obs2Val].forEach(val => {
+        if (val && val !== "TP" && !existingSet.has(val.toLowerCase())) {
+          existingSet.add(val.toLowerCase());
+          actions.push(['AddRecord', obsTableId, null, { [obsTextCol]: val, Date: startRec.Date }]);
+        }
+      });
+    }
+
     await grist.docApi.applyUserActions(actions);
     closeModal(); loadAll();
   }
@@ -616,6 +683,8 @@
     if (hasAff2Col) emptyFields.Numero_Affaire_2 = 0;
     if (hasHp1Col) emptyFields.Hors_Projet_1 = 0;
     if (hasHp2Col) emptyFields.Hors_Projet_2 = 0;
+    if (hasObs1Col) emptyFields.Observations_1 = "";
+    if (hasObs2Col) emptyFields.Observations_2 = "";
 
     const actions = targets.map(t => ['UpdateRecord', 'Planning_2027', t.id, emptyFields]);
     await grist.docApi.applyUserActions(actions);
