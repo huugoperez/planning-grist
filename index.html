@@ -93,7 +93,7 @@
           </select>
         </div>
       </div>
-      <div style="font-size:10px; color:#444; margin-top:4px;">Remplit, fusionne ou efface les jours ouvrés sur toute la plage (week-ends et jours fériés ignorés).</div>
+      <div style="font-size:10px; color:#444; margin-top:4px;">Remplit, fusionne ou efface les jours ouvrés sur toute la plage (week-ends, jours fériés et temps partiels ignorés).</div>
     </div>
 
     <div class="btns">
@@ -110,7 +110,7 @@
 <script>
   grist.ready({ requiredAccess: 'full' });
   let agents = [], activites = [], affaires = [], horsProjet = [], planning = [], currentSlotId = null;
-  let hasAff2Col = false, hasHp1Col = false, hasHp2Col = false;
+  let hasAff2Col = false, hasHp1Col = false, hasHp2Col = false, tpSynced = false;
 
   const moisLabels = {"2027-01":"Janvier","2027-02":"Février","2027-03":"Mars","2027-04":"Avril","2027-05":"Mai","2027-06":"Juin","2027-07":"Juillet","2027-08":"Août","2027-09":"Septembre","2027-10":"Octobre","2027-11":"Novembre","2027-12":"Décembre"};
 
@@ -166,6 +166,33 @@
     return String(str || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
   }
 
+  function normalizeText(str) {
+    return String(str || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  }
+
+  // Détermine le jour de temps partiel (1=Lundi, 2=Mardi, 3=Mercredi, 4=Jeudi, 5=Vendredi)
+  function getAgentPartTimeDow(ag) {
+    const tempsKey = Object.keys(ag).find(k => normalizeText(k).includes("temps"));
+    const tempsVal = tempsKey ? String(ag[tempsKey] || "") : "";
+    const is80 = tempsVal.includes("80") || Number(tempsVal) === 0.8;
+    if (!is80) return null;
+
+    const jourKey = Object.keys(ag).find(k => normalizeText(k).includes("jour") || normalizeText(k).includes("tp"));
+    if (jourKey && ag[jourKey]) {
+      const j = normalizeText(ag[jourKey]);
+      if (j.includes("lundi")) return 1;
+      if (j.includes("mardi")) return 2;
+      if (j.includes("mercredi")) return 3;
+      if (j.includes("jeudi")) return 4;
+      if (j.includes("vendredi")) return 5;
+    }
+
+    const nom = normalizeText(ag.Nom);
+    if (nom.includes("cecile") || nom.includes("bergzoll")) return 3; // Mercredi
+    if (nom.includes("bruno") || nom.includes("boulet")) return 5;    // Vendredi
+    return null;
+  }
+
   const mJump = document.getElementById("monthJump");
   Object.entries(moisLabels).forEach(([val, lab]) => {
     const opt = document.createElement("option");
@@ -200,6 +227,45 @@
         if (hpTableId) { hasHp1Col = true; hasHp2Col = true; }
       } catch (e) { console.warn("Création colonnes supplémentaires :", e); }
     }
+  }
+
+  async function syncPartTimeRecords() {
+    if (tpSynced) return false;
+    tpSynced = true;
+    const absAct = activites.find(a => normalizeText(a.Libelle) === "absence") ||
+                   activites.find(a => normalizeText(a.Libelle).includes("absence"));
+    if (!absAct) return false;
+
+    const tpAgents = agents
+      .map(ag => ({ id: ag.id, dow: getAgentPartTimeDow(ag) }))
+      .filter(x => x.dow !== null);
+    if (!tpAgents.length) return false;
+
+    const tpMap = Object.fromEntries(tpAgents.map(x => [x.id, x.dow]));
+    const actions = [];
+
+    planning.forEach(p => {
+      const targetDow = tpMap[p.Agent];
+      if (!targetDow) return;
+      const ymd = tsToLocalYMD(p.Date);
+      if (!ymd.startsWith("2027-") || joursFeries2027[ymd]) return;
+      const dow = new Date(ymd + "T12:00:00Z").getUTCDay();
+      if (dow !== targetDow) return;
+
+      // Remplit automatiquement Absence + TP sur toutes les cases encore vides du jour de temps partiel
+      if (!p.Activite_1 && !p.Activite_2 && !p.Numero_Affaire && !p.Commentaire_Libre) {
+        actions.push(['UpdateRecord', 'Planning_2027', p.id, {
+          Activite_1: absAct.id,
+          Commentaire_Libre: "TP"
+        }]);
+      }
+    });
+
+    if (actions.length > 0) {
+      await grist.docApi.applyUserActions(actions);
+      return true;
+    }
+    return false;
   }
 
   async function fetchHorsProjetTable() {
@@ -243,6 +309,14 @@
     }
 
     planning = toRows(pl);
+
+    // Synchronise les mercredis (Cécile) et vendredis (Bruno) à 80% en Absence : TP
+    const updated = await syncPartTimeRecords();
+    if (updated) {
+      const freshPl = await grist.docApi.fetchTable('Planning_2027');
+      planning = toRows(freshPl);
+    }
+
     renderLegendAndSelects(); renderGrid();
   }
 
@@ -299,7 +373,8 @@
     if (line1) parts.push(line1);
     if (line2) parts.push(line2);
     if (rec.Commentaire_Libre) parts.push(rec.Commentaire_Libre);
-    const plain = parts.join(" / ");
+    const sep = (parts.length === 2 && rec.Commentaire_Libre === "TP") ? " : " : " / ";
+    const plain = parts.join(sep);
     const singleBg = (a1 && a1.Code_Couleur) || (a2 && a2.Code_Couleur) || defaultBg;
     return { html: escapeHtml(plain), sig: `SINGLE|${plain}|${singleBg}`, plain, bg: singleBg, isSplit: false };
   }
@@ -499,6 +574,8 @@
     const endDemi = document.getElementById("fEndDemi").value;
     const startOrder = `${startYmd}_${startRec.Demi_Journee === 'Matin' ? 1 : 2}`;
     const endOrder = `${endDate}_${endDemi === 'AM' ? 1 : 2}`;
+    const ag = agents.find(a => a.id === startRec.Agent);
+    const tpDow = ag ? getAgentPartTimeDow(ag) : null;
 
     return planning.filter(p => {
       if (p.Agent !== startRec.Agent) return false;
@@ -508,6 +585,8 @@
       const dow = new Date(ymd + "T12:00:00Z").getUTCDay();
       if (dow === 0 || dow === 6) return false;
       if (joursFeries2027[ymd]) return false;
+      // Ne modifie pas le jour de temps partiel lors d'une saisie sur plage (sauf si l'utilisateur a cliqué directement dessus)
+      if (tpDow && dow === tpDow && ymd !== startYmd && p.Commentaire_Libre === "TP") return false;
       return true;
     });
   }
