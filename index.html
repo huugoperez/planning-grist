@@ -21,8 +21,12 @@
   thead .col-agent { z-index: 15; }
   .month-sep { border-left: 2px solid #444 !important; }
   .week-sep { border-left: 2px solid #666 !important; }
-  .cell-slot { width: 58px; min-width: 58px; height: 28px; cursor: pointer; font-size: 10px; padding: 1px 4px; line-height: 1.15; }
+  .cell-slot { width: 62px; min-width: 62px; height: 32px; cursor: pointer; font-size: 10px; padding: 1px 3px; line-height: 1.15; }
   .cell-slot:hover { outline: 2px solid #1a73e8; z-index: 2; }
+  .cell-split { padding: 0 !important; }
+  .split-box { display: flex; flex-direction: column; height: 32px; width: 100%; }
+  .split-half { flex: 1; display: flex; align-items: center; justify-content: center; padding: 0 3px; font-size: 9.5px; line-height: 1.05; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .split-top { border-bottom: 1px solid rgba(0, 0, 0, 0.45); }
   .merged-cell { font-weight: bold; text-align: center !important; }
   .ferie-block { font-weight: bold; font-size: 13px; text-align: center !important; vertical-align: middle !important; background-color: #00FFFF !important; letter-spacing: 0.5px; }
   .we { background-color: #D9D9D9 !important; width: 22px; min-width: 22px; }
@@ -61,12 +65,12 @@
     <h3 id="modalTitle">Éditer le créneau</h3>
 
     <div class="row-2col">
-      <div class="field"><label>Activité 1 :</label><select id="fAct1"></select></div>
+      <div class="field"><label>Activité 1 (haut) :</label><select id="fAct1"></select></div>
       <div class="field"><label>N° d'affaire 1 :</label><select id="fAff1"></select></div>
     </div>
 
     <div class="row-2col">
-      <div class="field"><label>Activité 2 (cumul) :</label><select id="fAct2"></select></div>
+      <div class="field"><label>Activité 2 (bas - cumul) :</label><select id="fAct2"></select></div>
       <div class="field"><label>N° d'affaire 2 :</label><select id="fAff2"></select></div>
     </div>
 
@@ -135,7 +139,6 @@
     return d.toISOString().slice(0, 10);
   }
 
-  // Semaine 1 démarre exactement le lundi 4 janvier 2027 (04-10/01)
   function getPlanningWeek(ymd) {
     if (ymd < "2027-01-04") return 53;
     const d = new Date(ymd + "T12:00:00Z");
@@ -153,6 +156,10 @@
 
   function isVacancesZoneA(ymd) {
     return vacRanges.some(([start, end]) => ymd >= start && ymd <= end);
+  }
+
+  function escapeHtml(str) {
+    return String(str || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
   }
 
   const mJump = document.getElementById("monthJump");
@@ -215,21 +222,43 @@
     fillSel(document.getElementById("fAff2"), affaires, "_label");
   }
 
-  function buildCellText(rec, actMap, affMap) {
+  // Analyse les deux lignes d'une cellule (Ligne 1 = Act 1 + Aff 1, Ligne 2 = Act 2 + Aff 2)
+  function getCellDisplayData(rec, actMap, affMap, defaultBg) {
     const a1 = actMap[rec.Activite_1], a2 = actMap[rec.Activite_2];
     const aff1 = affMap[rec.Numero_Affaire], aff2 = affMap[rec.Numero_Affaire_2];
+
+    let line1 = "";
+    if (a1) line1 = aff1 ? `${a1.Libelle} [${aff1.Numero}]` : a1.Libelle;
+    else if (aff1) line1 = `[${aff1.Numero}]`;
+
+    let line2 = "";
+    if (a2) line2 = aff2 ? `${a2.Libelle} [${aff2.Numero}]` : a2.Libelle;
+    else if (aff2) line2 = `[${aff2.Numero}]`;
+
+    const hasTwoLines = (line1 !== "" && line2 !== "");
+    const bg1 = (a1 && a1.Code_Couleur) ? a1.Code_Couleur : defaultBg;
+    const bg2 = (a2 && a2.Code_Couleur) ? a2.Code_Couleur : bg1;
+
+    if (hasTwoLines) {
+      const line2WithComm = rec.Commentaire_Libre ? `${line2} (${rec.Commentaire_Libre})` : line2;
+      const html = `<div class='split-box'><div class='split-half split-top' style='background:${bg1}'>${escapeHtml(line1)}</div><div class='split-half' style='background:${bg2}'>${escapeHtml(line2WithComm)}</div></div>`;
+      const sig = `SPLIT|${line1}|${bg1}|${line2WithComm}|${bg2}`;
+      const plain = `${line1}\n${line2WithComm}`;
+      return { html, sig, plain, bg: bg1, isSplit: true };
+    }
+
     const parts = [];
-    if (a1) parts.push(aff1 ? `${a1.Libelle} [${aff1.Numero}]` : a1.Libelle);
-    else if (aff1) parts.push(`[${aff1.Numero}]`);
-    if (a2) parts.push(aff2 ? `${a2.Libelle} [${aff2.Numero}]` : a2.Libelle);
-    else if (aff2) parts.push(`[${aff2.Numero}]`);
+    if (line1) parts.push(line1);
+    if (line2) parts.push(line2);
     if (rec.Commentaire_Libre) parts.push(rec.Commentaire_Libre);
-    return parts.join(" / ");
+    const plain = parts.join(" / ");
+    const singleBg = (a1 && a1.Code_Couleur) || (a2 && a2.Code_Couleur) || defaultBg;
+    return { html: escapeHtml(plain), sig: `SINGLE|${plain}|${singleBg}`, plain, bg: singleBg, isSplit: false };
   }
 
-  function buildCellTooltip(rec, actMap, affMap) {
+  function buildCellTooltip(rec, plainText, affMap) {
     const aff1 = affMap[rec.Numero_Affaire], aff2 = affMap[rec.Numero_Affaire_2];
-    let tip = buildCellText(rec, actMap, affMap);
+    let tip = plainText;
     const details = [];
     if (aff1 && aff1._nom) details.push(`${aff1.Numero} : ${aff1._nom}`);
     if (aff2 && aff2._nom) details.push(`${aff2.Numero} : ${aff2._nom}`);
@@ -278,7 +307,7 @@
 
     const jours = ["D", "Lundi", "Mardi", "Mercredi", "Jeudi", "Vendredi", "S"];
 
-    // LIGNE 1 EN-TÊTE : S1 (04–10/01), S2 (11–17/01), S3 (18–24/01), S4 (25–31/01)...
+    // LIGNE 1 EN-TÊTE : S1 (04–10/01), S2 (11–17/01)...
     let html = "<table><thead><tr><th class='col-agent' rowspan='3'>Agents / Ressources</th>";
     let wIdx = 0;
     while (wIdx < cols.length) {
@@ -295,7 +324,7 @@
     }
     html += "</tr><tr>";
 
-    // LIGNE 2 EN-TÊTE : Journées regroupées AM + PM (Lundi 4, Mardi 5...) + ancre de mois
+    // LIGNE 2 EN-TÊTE : Journées regroupées AM + PM (Lundi 4, Mardi 5...)
     let dIdx = 0;
     while (dIdx < cols.length) {
       const c = cols[dIdx];
@@ -338,7 +367,7 @@
             const firstRec = rec || {};
             const customLabel = firstRec.Commentaire_Libre || c.ferieLabel;
             const bgFerie = (actMap[firstRec.Activite_1] && actMap[firstRec.Activite_1].Code_Couleur) || "#00FFFF";
-            html += `<td colspan='${colSpanFerie}' rowspan='${agents.length}' class='ferie-block ${sepClass}' style='background:${bgFerie}' title='Jour férié : ${customLabel.replace(/"/g, '&quot;')}'>${customLabel}</td>`;
+            html += `<td colspan='${colSpanFerie}' rowspan='${agents.length}' class='ferie-block ${sepClass}' style='background:${bgFerie}' title='Jour férié : ${escapeHtml(customLabel)}'>${escapeHtml(customLabel)}</td>`;
           }
           idx += colSpanFerie;
           continue;
@@ -350,27 +379,25 @@
           continue;
         }
 
-        const a1 = actMap[rec.Activite_1];
-        let bg = c.we ? "#D9D9D9" : (c.vac ? "#FFF2CC" : "");
-        if (!c.we && a1 && a1.Code_Couleur) bg = a1.Code_Couleur;
+        const defaultBg = c.we ? "#D9D9D9" : (c.vac ? "#FFF2CC" : "");
+        const cellData = c.we
+          ? { html: "", sig: "WE", plain: "", bg: "#D9D9D9", isSplit: false }
+          : getCellDisplayData(rec, actMap, affMap, defaultBg);
 
-        const txt = buildCellText(rec, actMap, affMap);
-        const tip = buildCellTooltip(rec, actMap, affMap);
+        const tip = buildCellTooltip(rec, cellData.plain, affMap);
         let span = 1;
         let endYmd = c.ymd;
         let endDemi = c.demi === 'Matin' ? 'AM' : 'PM';
 
-        if (!c.we && txt !== "") {
+        if (!c.we && cellData.plain !== "") {
           while (idx + span < cols.length) {
             const nextC = cols[idx + span];
             if (nextC.we || nextC.ferieLabel) break;
             const nextRec = cellIndex[`${ag.id}_${nextC.ymd}_${nextC.demi}`];
             if (!nextRec) break;
-            const nextTxt = buildCellText(nextRec, actMap, affMap);
-            const nextA1 = actMap[nextRec.Activite_1];
-            let nextBg = nextC.vac ? "#FFF2CC" : "";
-            if (nextA1 && nextA1.Code_Couleur) nextBg = nextA1.Code_Couleur;
-            if (nextTxt === txt && nextBg === bg) {
+            const nextDefaultBg = nextC.vac ? "#FFF2CC" : "";
+            const nextData = getCellDisplayData(nextRec, actMap, affMap, nextDefaultBg);
+            if (nextData.sig === cellData.sig) {
               endYmd = nextC.ymd;
               endDemi = nextC.demi === 'Matin' ? 'AM' : 'PM';
               span++;
@@ -382,8 +409,9 @@
 
         const colspanAttr = span > 1 ? `colspan='${span}'` : "";
         const mergedClass = span > 1 ? "merged-cell" : "";
+        const splitClass = cellData.isSplit ? "cell-split" : "";
         const clickCall = span > 1 ? `openModal(${rec.id}, '${endYmd}', '${endDemi}')` : `openModal(${rec.id})`;
-        html += `<td ${colspanAttr} class='cell-slot ${c.we ? "we" : ""} ${sepClass} ${mergedClass}' style='background:${bg}' title="${tip.replace(/"/g, '&quot;')}" onclick="${clickCall}">${txt}</td>`;
+        html += `<td ${colspanAttr} class='cell-slot ${c.we ? "we" : ""} ${sepClass} ${mergedClass} ${splitClass}' style='background:${cellData.bg}' title="${escapeHtml(tip)}" onclick="${clickCall}">${cellData.html}</td>`;
         idx += span;
       }
       html += "</tr>";
