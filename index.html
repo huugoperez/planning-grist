@@ -3,48 +3,50 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="color-scheme" content="light only">
 <style>
-  html, body { height: 100%; margin: 0; overflow: hidden; font-family: Arial, sans-serif; font-size: 11px; background: #fff; }
+  :root { color-scheme: light only; }
+  html, body { height: 100%; margin: 0; overflow: hidden; font-family: Arial, sans-serif; font-size: 11px; background: #fff !important; color: #000 !important; color-scheme: light only; }
   body { display: flex; flex-direction: column; }
-  .toolbar { padding: 6px 10px; background: #f4f6f8; border-bottom: 1px solid #ccc; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; flex-shrink: 0; }
+  .toolbar { padding: 6px 10px; background: #f4f6f8; color: #000; border-bottom: 1px solid #ccc; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; flex-shrink: 0; }
   .legend { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
-  .leg-item { padding: 2px 7px; border: 1px solid #999; border-radius: 3px; font-weight: bold; font-size: 10px; }
+  .leg-item { padding: 2px 7px; border: 1px solid #999; border-radius: 3px; font-weight: bold; font-size: 10px; color: #000; }
   .nav-btns { display: flex; gap: 4px; align-items: center; }
-  .nav-btns button { padding: 3px 8px; font-weight: bold; background: #fff; border: 1px solid #888; border-radius: 3px; cursor: pointer; }
+  .nav-btns button { padding: 3px 8px; font-weight: bold; background: #fff; color: #000; border: 1px solid #888; border-radius: 3px; cursor: pointer; }
   .nav-btns button:hover { background: #e2e8f0; }
-  .grid-wrap { flex: 1; overflow: auto; width: 100%; -webkit-overflow-scrolling: touch; }
-  table { border-collapse: collapse; table-layout: fixed; }
-  th, td { border: 1px solid #bbb; text-align: center; vertical-align: middle; overflow: hidden; text-overflow: ellipsis; }
-  .col-agent { position: sticky; left: 0; z-index: 10; background: #f8f9fa; width: 155px; min-width: 155px; text-align: left; padding-left: 6px; font-weight: bold; border-right: 2px solid #666; }
-  thead th { position: sticky; top: 0; z-index: 5; background: #e9ecef; height: 20px; }
+  .grid-wrap { flex: 1; overflow: auto; width: 100%; background: #fff; -webkit-overflow-scrolling: touch; }
+  table { border-collapse: collapse; table-layout: fixed; background: #fff; color: #000; }
+  th, td { border: 1px solid #bbb; text-align: center; vertical-align: middle; overflow: hidden; text-overflow: ellipsis; color: #000; }
+  .col-agent { position: sticky; left: 0; z-index: 10; background: #f8f9fa; color: #000; width: 155px; min-width: 155px; text-align: left; padding-left: 6px; font-weight: bold; border-right: 2px solid #666; }
+  thead th { position: sticky; top: 0; z-index: 5; background: #e9ecef; color: #000; height: 20px; }
   thead tr:nth-child(2) th { top: 21px; }
   thead tr:nth-child(3) th { top: 42px; }
   thead .col-agent { z-index: 15; }
   .month-sep { border-left: 2px solid #444 !important; }
   .week-sep { border-left: 2px solid #666 !important; }
-  .cell-slot { width: 62px; min-width: 62px; height: 32px; cursor: pointer; font-size: 10px; padding: 1px 3px; line-height: 1.15; }
+  .cell-slot { width: 62px; min-width: 62px; height: 32px; cursor: pointer; font-size: 10px; padding: 1px 3px; line-height: 1.15; color: #000; }
   .cell-slot:hover { outline: 2px solid #1a73e8; z-index: 2; }
   .cell-split { padding: 0 !important; }
   .split-box { display: flex; flex-direction: column; height: 32px; width: 100%; }
-  .split-half { flex: 1; display: flex; align-items: center; justify-content: center; padding: 0 3px; font-size: 9.5px; line-height: 1.05; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .split-half { flex: 1; display: flex; align-items: center; justify-content: center; padding: 0 3px; font-size: 9.5px; line-height: 1.05; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: #000; }
   .split-top { border-bottom: 1px solid rgba(0, 0, 0, 0.45); }
   .merged-cell { font-weight: bold; text-align: center !important; }
-  .ferie-block { font-weight: bold; font-size: 13px; text-align: center !important; vertical-align: middle !important; background-color: #00FFFF !important; letter-spacing: 0.5px; }
+  .ferie-block { font-weight: bold; font-size: 13px; text-align: center !important; vertical-align: middle !important; background-color: #00FFFF !important; color: #000 !important; letter-spacing: 0.5px; }
   .we { background-color: #D9D9D9 !important; width: 22px; min-width: 22px; }
   .vac { background-color: #FFF2CC; }
   .row-info td { background-color: #eef5ff; font-style: italic; }
   #modal { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.45); z-index: 100; align-items: center; justify-content: center; }
-  .modal-box { background: #fff; padding: 18px; border-radius: 6px; width: 760px; max-width: 96vw; box-shadow: 0 4px 15px rgba(0,0,0,0.3); }
-  .modal-box h3 { margin: 0 0 12px 0; font-size: 14px; border-bottom: 1px solid #ddd; padding-bottom: 6px; }
+  .modal-box { background: #fff; color: #000; padding: 18px; border-radius: 6px; width: 760px; max-width: 96vw; box-shadow: 0 4px 15px rgba(0,0,0,0.3); }
+  .modal-box h3 { margin: 0 0 12px 0; font-size: 14px; border-bottom: 1px solid #ddd; padding-bottom: 6px; color: #000; }
   .row-2col { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
   .row-4col { display: grid; grid-template-columns: 0.95fr 1fr 1fr 1.1fr; gap: 8px; }
   .field { margin-bottom: 10px; text-align: left; }
-  .field label { display: block; font-weight: bold; margin-bottom: 3px; font-size: 11px; }
-  .field select, .field textarea, .field input { width: 100%; padding: 5px; box-sizing: border-box; font-size: 12px; border: 1px solid #bbb; border-radius: 4px; }
-  .range-box { background: #f0f6ff; border: 1px solid #bcd4f6; padding: 8px; border-radius: 4px; margin-bottom: 10px; margin-top: 4px; }
+  .field label { display: block; font-weight: bold; margin-bottom: 3px; font-size: 11px; color: #000; }
+  .field select, .field textarea, .field input { width: 100%; padding: 5px; box-sizing: border-box; font-size: 12px; border: 1px solid #bbb; border-radius: 4px; background: #fff; color: #000; }
+  .range-box { background: #f0f6ff; color: #000; border: 1px solid #bcd4f6; padding: 8px; border-radius: 4px; margin-bottom: 10px; margin-top: 4px; }
   .btns { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: 14px; }
   .btns-right { display: flex; gap: 8px; }
-  button { padding: 6px 12px; cursor: pointer; border-radius: 4px; border: 1px solid #888; font-size: 12px; }
+  button { padding: 6px 12px; cursor: pointer; border-radius: 4px; border: 1px solid #888; font-size: 12px; background: #fff; color: #000; }
   .btn-save { background: #1a73e8; color: #fff; border-color: #1a73e8; font-weight: bold; }
   .btn-clear { background: #fee2e2; color: #b91c1c; border-color: #f87171; font-weight: bold; }
   .btn-clear:hover { background: #fecaca; }
@@ -206,7 +208,15 @@
     return String(str || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
   }
 
-  // Applique la règle couleur demandée : Bureau = blanc, Essai (Cofrac) = violet
+  // Libellé affiché : "Missions terrain" devient "Missions"
+  function getActivityDisplayLabel(act) {
+    if (!act || !act.Libelle) return "";
+    const norm = normalizeText(act.Libelle);
+    if (norm.includes("mission") && norm.includes("terrain")) return "Missions";
+    return act.Libelle;
+  }
+
+  // Règle couleur : Bureau = blanc, Essai (Cofrac) = violet
   function getActivityColor(act) {
     if (!act) return "";
     const lib = normalizeText(act.Libelle);
@@ -397,17 +407,17 @@
     leg.innerHTML = "<span class='leg-item vac'>Vacances Zone A</span>";
     const fillSel = (el, items, k) => {
       el.innerHTML = "<option value='0'>-- Aucun --</option>";
-      items.forEach(it => { const o = document.createElement("option"); o.value = it.id; o.textContent = it[k]; el.appendChild(o); });
+      items.forEach(it => { const o = document.createElement("option"); o.value = it.id; o.textContent = typeof k === 'function' ? k(it) : it[k]; el.appendChild(o); });
     };
     activites.forEach(a => {
       const sp = document.createElement("span");
       sp.className = "leg-item";
       sp.style.backgroundColor = getActivityColor(a) || "#eee";
-      sp.textContent = a.Libelle;
+      sp.textContent = getActivityDisplayLabel(a);
       leg.appendChild(sp);
     });
-    fillSel(document.getElementById("fAct1"), activites, "Libelle");
-    fillSel(document.getElementById("fAct2"), activites, "Libelle");
+    fillSel(document.getElementById("fAct1"), activites, getActivityDisplayLabel);
+    fillSel(document.getElementById("fAct2"), activites, getActivityDisplayLabel);
     fillSel(document.getElementById("fAff1"), affaires, "_label");
     fillSel(document.getElementById("fAff2"), affaires, "_label");
     fillSel(document.getElementById("fHp1"), horsProjet, "_label");
@@ -431,11 +441,15 @@
     return String(rec.Observations_2 || "").trim();
   }
 
-  // L'activité Hors projet est volontairement masquée dans la cellule (visible dans l'infobulle uniquement)
-  function formatSlotLine(act, aff, obsTxt) {
-    const suffix = aff ? `[${aff.Numero}]` : "";
+  // Affiche l'activité Hors projet dans la cellule (et utilise "Missions" au lieu de "Missions terrain")
+  function formatSlotLine(act, aff, hp, obsTxt) {
+    const tags = [];
+    if (aff) tags.push(aff.Numero);
+    if (hp) tags.push(hp._label);
+    const suffix = tags.length ? `[${tags.join(" | ")}]` : "";
+    const actLabel = getActivityDisplayLabel(act);
     let base = "";
-    if (act) base = suffix ? `${act.Libelle} ${suffix}` : act.Libelle;
+    if (actLabel) base = suffix ? `${actLabel} ${suffix}` : actLabel;
     else base = suffix;
 
     if (obsTxt) {
@@ -446,14 +460,15 @@
     return base;
   }
 
-  function getCellDisplayData(rec, actMap, affMap, defaultBg) {
+  function getCellDisplayData(rec, actMap, affMap, hpMap, defaultBg) {
     const a1 = actMap[rec.Activite_1], a2 = actMap[rec.Activite_2];
     const aff1 = affMap[rec.Numero_Affaire], aff2 = affMap[rec.Numero_Affaire_2];
+    const hp1 = hpMap[rec.Hors_Projet_1], hp2 = hpMap[rec.Hors_Projet_2];
     const obs1 = getObs1Text(rec);
     const obs2 = getObs2Text(rec);
 
-    const line1 = formatSlotLine(a1, aff1, obs1);
-    const line2 = formatSlotLine(a2, aff2, obs2);
+    const line1 = formatSlotLine(a1, aff1, hp1, obs1);
+    const line2 = formatSlotLine(a2, aff2, hp2, obs2);
 
     const hasTwoLines = (line1 !== "" && line2 !== "");
     const c1 = getActivityColor(a1);
@@ -473,7 +488,6 @@
     return { html: escapeHtml(plain), sig: `SINGLE|${plain}|${singleBg}`, plain, bg: singleBg, isSplit: false };
   }
 
-  // Infobulle au survol : inclut le détail du projet ET de l'activité Hors projet
   function buildCellTooltip(rec, plainText, affMap, hpMap) {
     const aff1 = affMap[rec.Numero_Affaire], aff2 = affMap[rec.Numero_Affaire_2];
     const hp1 = hpMap[rec.Hors_Projet_1], hp2 = hpMap[rec.Hors_Projet_2];
@@ -604,7 +618,7 @@
         const defaultBg = c.we ? "#D9D9D9" : (c.vac ? "#FFF2CC" : "");
         const cellData = c.we
           ? { html: "", sig: "WE", plain: "", bg: "#D9D9D9", isSplit: false }
-          : getCellDisplayData(rec, actMap, affMap, defaultBg);
+          : getCellDisplayData(rec, actMap, affMap, hpMap, defaultBg);
 
         const tip = buildCellTooltip(rec, cellData.plain, affMap, hpMap);
         let span = 1;
@@ -618,7 +632,7 @@
             const nextRec = cellIndex[`${ag.id}_${nextC.ymd}_${nextC.demi}`];
             if (!nextRec) break;
             const nextDefaultBg = nextC.vac ? "#FFF2CC" : "";
-            const nextData = getCellDisplayData(nextRec, actMap, affMap, nextDefaultBg);
+            const nextData = getCellDisplayData(nextRec, actMap, affMap, hpMap, nextDefaultBg);
             if (nextData.sig === cellData.sig) {
               endYmd = nextC.ymd;
               endDemi = nextC.demi === 'Matin' ? 'AM' : 'PM';
