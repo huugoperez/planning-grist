@@ -2,6 +2,7 @@
 <html lang="fr">
 <head>
 <meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
 <style>
   html, body { height: 100%; margin: 0; overflow: hidden; font-family: Arial, sans-serif; font-size: 11px; background: #fff; }
   body { display: flex; flex-direction: column; }
@@ -11,7 +12,7 @@
   .nav-btns { display: flex; gap: 4px; align-items: center; }
   .nav-btns button { padding: 3px 8px; font-weight: bold; background: #fff; border: 1px solid #888; border-radius: 3px; cursor: pointer; }
   .nav-btns button:hover { background: #e2e8f0; }
-  .grid-wrap { flex: 1; overflow: auto; width: 100%; }
+  .grid-wrap { flex: 1; overflow: auto; width: 100%; -webkit-overflow-scrolling: touch; }
   table { border-collapse: collapse; table-layout: fixed; }
   th, td { border: 1px solid #bbb; text-align: center; vertical-align: middle; overflow: hidden; text-overflow: ellipsis; }
   .col-agent { position: sticky; left: 0; z-index: 10; background: #f8f9fa; width: 155px; min-width: 155px; text-align: left; padding-left: 6px; font-weight: bold; border-right: 2px solid #666; }
@@ -47,6 +48,32 @@
   .btn-save { background: #1a73e8; color: #fff; border-color: #1a73e8; font-weight: bold; }
   .btn-clear { background: #fee2e2; color: #b91c1c; border-color: #f87171; font-weight: bold; }
   .btn-clear:hover { background: #fecaca; }
+
+  /* Adaptation mobile & tactile */
+  @media (max-width: 768px) {
+    .toolbar { padding: 6px; gap: 6px; }
+    .legend { display: none; }
+    .col-agent { width: 105px; min-width: 105px; font-size: 10px; padding-left: 4px; }
+    .cell-slot { width: 52px; min-width: 52px; height: 38px; font-size: 9px; }
+    .split-box { height: 38px; }
+    .modal-box {
+      width: 94vw !important;
+      max-height: 90vh;
+      overflow-y: auto;
+      padding: 14px;
+    }
+    .row-4col, .row-2col {
+      grid-template-columns: 1fr !important;
+      gap: 6px;
+    }
+    .field select, .field input, .field textarea {
+      font-size: 16px;
+      padding: 8px;
+    }
+    .btns { flex-direction: column-reverse; align-items: stretch; }
+    .btns-right { display: grid; grid-template-columns: 1fr 1fr; }
+    button { padding: 10px; font-size: 14px; }
+  }
 </style>
 </head>
 <body>
@@ -177,6 +204,15 @@
 
   function normalizeText(str) {
     return String(str || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  }
+
+  // Applique la règle couleur demandée : Bureau = blanc, Essai (Cofrac) = violet
+  function getActivityColor(act) {
+    if (!act) return "";
+    const lib = normalizeText(act.Libelle);
+    if (lib.includes("bureau")) return "#FFFFFF";
+    if (lib.includes("essai") || lib.includes("cofrac")) return "#C9A0DC";
+    return act.Code_Couleur || "";
   }
 
   function getAgentPartTimeDow(ag) {
@@ -365,7 +401,9 @@
     };
     activites.forEach(a => {
       const sp = document.createElement("span");
-      sp.className = "leg-item"; sp.style.backgroundColor = a.Code_Couleur || "#eee"; sp.textContent = a.Libelle;
+      sp.className = "leg-item";
+      sp.style.backgroundColor = getActivityColor(a) || "#eee";
+      sp.textContent = a.Libelle;
       leg.appendChild(sp);
     });
     fillSel(document.getElementById("fAct1"), activites, "Libelle");
@@ -393,11 +431,9 @@
     return String(rec.Observations_2 || "").trim();
   }
 
-  function formatSlotLine(act, aff, hp, obsTxt) {
-    const tags = [];
-    if (aff) tags.push(aff.Numero);
-    if (hp) tags.push(hp._label);
-    const suffix = tags.length ? `[${tags.join(" | ")}]` : "";
+  // L'activité Hors projet est volontairement masquée dans la cellule (visible dans l'infobulle uniquement)
+  function formatSlotLine(act, aff, obsTxt) {
+    const suffix = aff ? `[${aff.Numero}]` : "";
     let base = "";
     if (act) base = suffix ? `${act.Libelle} ${suffix}` : act.Libelle;
     else base = suffix;
@@ -410,19 +446,20 @@
     return base;
   }
 
-  function getCellDisplayData(rec, actMap, affMap, hpMap, defaultBg) {
+  function getCellDisplayData(rec, actMap, affMap, defaultBg) {
     const a1 = actMap[rec.Activite_1], a2 = actMap[rec.Activite_2];
     const aff1 = affMap[rec.Numero_Affaire], aff2 = affMap[rec.Numero_Affaire_2];
-    const hp1 = hpMap[rec.Hors_Projet_1], hp2 = hpMap[rec.Hors_Projet_2];
     const obs1 = getObs1Text(rec);
     const obs2 = getObs2Text(rec);
 
-    const line1 = formatSlotLine(a1, aff1, hp1, obs1);
-    const line2 = formatSlotLine(a2, aff2, hp2, obs2);
+    const line1 = formatSlotLine(a1, aff1, obs1);
+    const line2 = formatSlotLine(a2, aff2, obs2);
 
     const hasTwoLines = (line1 !== "" && line2 !== "");
-    const bg1 = (a1 && a1.Code_Couleur) ? a1.Code_Couleur : defaultBg;
-    const bg2 = (a2 && a2.Code_Couleur) ? a2.Code_Couleur : bg1;
+    const c1 = getActivityColor(a1);
+    const c2 = getActivityColor(a2);
+    const bg1 = c1 || defaultBg;
+    const bg2 = c2 || bg1;
 
     if (hasTwoLines) {
       const html = `<div class='split-box'><div class='split-half split-top' style='background:${bg1}'>${escapeHtml(line1)}</div><div class='split-half' style='background:${bg2}'>${escapeHtml(line2)}</div></div>`;
@@ -432,10 +469,11 @@
     }
 
     const plain = line1 || line2 || "";
-    const singleBg = (a1 && a1.Code_Couleur) || (a2 && a2.Code_Couleur) || defaultBg;
+    const singleBg = c1 || c2 || defaultBg;
     return { html: escapeHtml(plain), sig: `SINGLE|${plain}|${singleBg}`, plain, bg: singleBg, isSplit: false };
   }
 
+  // Infobulle au survol : inclut le détail du projet ET de l'activité Hors projet
   function buildCellTooltip(rec, plainText, affMap, hpMap) {
     const aff1 = affMap[rec.Numero_Affaire], aff2 = affMap[rec.Numero_Affaire_2];
     const hp1 = hpMap[rec.Hors_Projet_1], hp2 = hpMap[rec.Hors_Projet_2];
@@ -550,7 +588,7 @@
           if (rowIdx === 0) {
             const firstRec = rec || {};
             const customLabel = firstRec.Commentaire_Libre || c.ferieLabel;
-            const bgFerie = (actMap[firstRec.Activite_1] && actMap[firstRec.Activite_1].Code_Couleur) || "#00FFFF";
+            const bgFerie = getActivityColor(actMap[firstRec.Activite_1]) || "#00FFFF";
             html += `<td colspan='${colSpanFerie}' rowspan='${agents.length}' class='ferie-block ${sepClass}' style='background:${bgFerie}' title='Jour férié : ${escapeHtml(customLabel)}'>${escapeHtml(customLabel)}</td>`;
           }
           idx += colSpanFerie;
@@ -566,7 +604,7 @@
         const defaultBg = c.we ? "#D9D9D9" : (c.vac ? "#FFF2CC" : "");
         const cellData = c.we
           ? { html: "", sig: "WE", plain: "", bg: "#D9D9D9", isSplit: false }
-          : getCellDisplayData(rec, actMap, affMap, hpMap, defaultBg);
+          : getCellDisplayData(rec, actMap, affMap, defaultBg);
 
         const tip = buildCellTooltip(rec, cellData.plain, affMap, hpMap);
         let span = 1;
@@ -580,7 +618,7 @@
             const nextRec = cellIndex[`${ag.id}_${nextC.ymd}_${nextC.demi}`];
             if (!nextRec) break;
             const nextDefaultBg = nextC.vac ? "#FFF2CC" : "";
-            const nextData = getCellDisplayData(nextRec, actMap, affMap, hpMap, nextDefaultBg);
+            const nextData = getCellDisplayData(nextRec, actMap, affMap, nextDefaultBg);
             if (nextData.sig === cellData.sig) {
               endYmd = nextC.ymd;
               endDemi = nextC.demi === 'Matin' ? 'AM' : 'PM';
@@ -685,7 +723,6 @@
             if (obsHasDateCol && startRec.Date) rowData.Date = startRec.Date;
             await grist.docApi.applyUserActions([['AddRecord', obsTableId, null, rowData]]);
           } catch (e) {
-            // Repli sans la colonne Date si le type de Date diffère
             try {
               await grist.docApi.applyUserActions([['AddRecord', obsTableId, null, { [obsTextCol]: val }]]);
             } catch (e2) { console.warn("Ajout table Observations :", e2); }
